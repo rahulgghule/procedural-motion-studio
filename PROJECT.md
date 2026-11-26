@@ -57,9 +57,9 @@
 | | |
 |---|---|
 | **Current version** | **v0.2.0**: Scene format + manual editor. All 12 items built and tested; the "Done when" test passes (2026-11-26) |
-| **v0.2 state** | ✅ Done. **Waiting for the owner's OK** to commit, tag `v0.2` and run `pnpm backup` |
+| **v0.2 state** | ✅ Done. Released: tagged `v0.2`, pushed to GitHub, backed up (2026-11-26) |
 | **Next version** | **v0.3**: Asset library + Asset Review (§14) |
-| **Last stable tag** | `v0.1` (2026-11-26) |
+| **Last stable tag** | `v0.2` (2026-11-26) · earlier: `v0.1` |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
 | **Last updated** | 2026-11-26 (v0.2 build session) |
 
@@ -404,7 +404,7 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 ### v0.1: Foundation ✅ (tag `v0.1`)
 Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, deterministic runtime, Earth test scene, frame-accurate NVENC export (1080p/4K/9:16), determinism test, desktop shortcut + app window + F11 + splash.
 
-### v0.2: Scene format + manual editor ✅ (waiting for tag)
+### v0.2: Scene format + manual editor ✅ (tag `v0.2`)
 - [x] **Blender-style dock layout:** split tree, splitters, panel type dropdown, duplicate, ≤6 panels, collapse, close, six-panel "Studio" default, compact mode with X, named saved layouts
 - [x] **Theme polish:** surfaces, lucide icons, segmented controls, top bar, adaptive timeline ruler
 - [x] **Scene folder format:** `scene.json` + part files (background, camera, lighting, particles, objects), `assets/*/manifest.json` copies, `history/` snapshots, `index.html` loader
@@ -506,4 +506,5 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Menu bar, project menu, toasts, dialogs, context menus, light theme
   - Fixed: gizmo drag reset by re-evaluation (added `draw()`), timeline width measured before load, stale gizmo attachment
   - Tested: typecheck, 47 unit tests, determinism, scripted end-to-end run (§14 v0.2 "Done when")
-  - **Next:** owner approves commit + tag `v0.2` + backup, then v0.3
+  - Released: commit, tag `v0.2`, push to GitHub, `pnpm backup`
+  - **Next:** v0.3 (Asset library + Asset Review)

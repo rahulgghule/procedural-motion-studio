@@ -2,7 +2,7 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
-## v0.2.0: Scene format + manual editor (2026-11-26, waiting for tag)
+## v0.2.0: Scene format + manual editor (2026-11-26, tag `v0.2`)
 
 **Added: workspace and look**
 - Blender-style dock layout:
