@@ -1,6 +1,6 @@
 import type { AiModel, AiRunRequest, AiRunResult, AiSettings, AiStop, AiTaskId, Benchmark, StopReason } from "@pms/shared";
 import { callProvider, ProviderError, type ChatRequest, type ChatResult } from "./providers";
-import { getModel, getModelKey, getSettings, logUsage, recentCalls, setModelBench, setModelStatus, spent } from "./store";
+import { getModel, getModelKey, getSettings, listModels, logUsage, recentCalls, setModelBench, setModelStatus, spent } from "./store";
 
 /**
  * Model router (SPEC §6.3–6.4). Every task has a routing slot (Master / Creative / a model).
@@ -40,9 +40,35 @@ const STOP_TEXT: Record<StopReason, (name: string) => string> = {
   error: (n) => `${n} failed.`,
 };
 
+/**
+ * Run one task. Normal mode: one model, stop and ask on problems. Auto-switch mode (testing): try the
+ * task's model first, then every other enabled model in the auto order, until one answers.
+ */
 export async function runTask(req: AiRunRequest): Promise<AiRunResult> {
   const s = await getSettings();
-  const id = resolveModelId(s, req.task, req.overrideModel);
+  const first = resolveModelId(s, req.task, req.overrideModel);
+  if (!s.autoSwitch) return runOnce(req, s, first);
+  const models = await listModels();
+  const order = [first, ...s.autoOrder, ...models.map((m) => m.id)];
+  const candidates = [...new Set(order)].filter((id) => models.some((m) => m.id === id && m.enabled));
+  const skipped: string[] = [];
+  let last: AiRunResult | null = null;
+  for (const id of candidates) {
+    const r = await runOnce({ ...req, approved: req.approved }, s, id);
+    if (r.ok) {
+      if (!skipped.length) return r;
+      const note = `Auto-switch: ${skipped.join(", ")} didn't answer, so ${r.modelName} did this.`;
+      return { ...r, warning: r.warning ? `${note} ${r.warning}` : note };
+    }
+    last = r;
+    // An approval gate (Claude) is a question for the user, not a failure: in auto mode just skip that model.
+    skipped.push(`${r.stop.modelName} (${r.stop.reason})`);
+  }
+  if (last && !last.ok) return { ok: false, stop: { ...last.stop, message: `No model could do this. Tried: ${skipped.join(", ")}. Last: ${last.stop.message}`, alternative: null } };
+  return { ok: false, stop: { reason: "config", message: "Auto-switch is on but no model is enabled (Settings → Models).", modelId: first, modelName: first, alternative: null } };
+}
+
+async function runOnce(req: AiRunRequest, s: AiSettings, id: string): Promise<AiRunResult> {
   const m = await getModel(id);
   const stop = async (reason: StopReason, detail: string, model: AiModel | null = m, logIt = true): Promise<AiRunResult> => {
     if (logIt && model) {
@@ -107,7 +133,7 @@ export async function testModel(id: string) {
   const m = await getModel(id);
   if (!m) throw new Error("Model not found");
   try {
-    const { r, ms } = await direct(m, "test", { messages: [{ role: "user", content: "Reply with exactly: OK" }], maxTokens: m.provider === "claude-cli" ? undefined : 20 });
+    const { r, ms } = await direct(m, "test", { messages: [{ role: "user", content: "Reply with exactly: OK" }], maxTokens: m.provider === "claude-cli" ? undefined : 20, timeoutMs: 30_000 });
     const status = { state: "ok" as const, message: `Answered "${r.text.trim().slice(0, 40)}" in ${(ms / 1000).toFixed(1)} s · ${r.input}+${r.output} tokens`, testedAt: new Date().toISOString() };
     await setModelStatus(id, status);
     return status;

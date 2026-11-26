@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  Activity, Bot, Boxes, CheckCircle2, Cloud, Cpu, Database, Download, Film, Gauge, GitBranch, Globe, HardDrive, KeyRound, Layers, MonitorCog,
+  Activity, ArrowDown, ArrowUp, Bot, Boxes, CheckCircle2, Shuffle, Cloud, Cpu, Database, Download, Film, Gauge, GitBranch, Globe, HardDrive, KeyRound, Layers, MonitorCog,
   Pencil, PiggyBank, Plus, RefreshCw, ScrollText, Search, Sparkles, Trash2, TriangleAlert, Users, Wallet, X, Zap, type LucideIcon,
 } from "lucide-react";
 import {
-  AI_TASKS, PROVIDERS, PROVIDER_INFO, type AiModel, type AiModelInput, type AiSettings, type AiUsageRow, type ProviderType, type UsageTotals,
+  AI_TASKS, MODEL_PRESETS, PROVIDERS, PROVIDER_INFO, type AiModel, type AiModelInput, type AiSettings, type AiUsageRow, type ProviderType, type UsageTotals,
 } from "@pms/shared";
 import { api } from "../api/client";
 import { useAi } from "../ai/AiContext";
@@ -177,6 +177,8 @@ function ModelsSection() {
         <p className="st-note">If a model fails or hits a limit, the task pauses and asks you what to do. It never switches by itself.</p>
       </Card>
 
+      <AutoSwitchCard />
+
       <Card title="Creative model" sub="Makes new assets, backgrounds and effects (from v0.5).">
         <div className="st-row">
           <span className="st-row-label"><Sparkles size={14} /> Model</span>
@@ -224,6 +226,46 @@ function ModelsSection() {
   );
 }
 
+/** Testing mode: any enabled model does any task; on failure / no tokens / busy the next one is used automatically. */
+function AutoSwitchCard() {
+  const ai = useAi();
+  const s = ai.settings;
+  if (!s) return null;
+  const enabled = ai.models.filter((m) => m.enabled);
+  const order = [...new Set([...s.autoOrder.filter((id) => enabled.some((m) => m.id === id)), ...enabled.map((m) => m.id)])];
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...order];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    void ai.saveSettings({ autoOrder: next });
+  };
+  return (
+    <Card title="Auto-switch models" sub="For building and testing: every model can do every task, and a model that fails is skipped automatically.">
+      <Switch checked={s.autoSwitch} onChange={(v) => void ai.saveSettings({ autoSwitch: v })} label="Auto-switch when a model fails"
+        hint="Out of tokens or quota, busy, offline or a bad key: the next model below is tried, without asking. The task's own model is always tried first. Turn it off to get the stop-and-ask question again." />
+      {s.autoSwitch && (
+        <div className="st-order">
+          <div className="st-order-head"><Shuffle size={13} /> Order to try (top first)</div>
+          {order.map((id, i) => {
+            const m = enabled.find((x) => x.id === id)!;
+            return (
+              <div key={id} className="st-order-row">
+                <span className="st-order-n">{i + 1}</span>
+                <span className="st-order-name">{m.name}<small>{kind(m)} · {m.modelId}</small></span>
+                <StatusPill m={m} />
+                <button className="icon-btn" title="Try earlier" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={13} /></button>
+                <button className="icon-btn" title="Try later" disabled={i === order.length - 1} onClick={() => move(i, 1)}><ArrowDown size={13} /></button>
+              </div>
+            );
+          })}
+          {order.length < 2 && <div className="st-note">Add at least one more model (e.g. DeepSeek with your key) so there is something to switch to.</div>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 const emptyInput = (p: ProviderType = "ollama"): AiModelInput => ({
   name: "", provider: p, modelId: "", baseUrl: PROVIDER_INFO[p].baseUrl, priceIn: 0, priceOut: 0, rpm: null, rpd: null,
   private: PROVIDER_INFO[p].local, enabled: true, caps: { vision: false, tools: false, context: 32768 },
@@ -246,6 +288,7 @@ function ModelForm({ model, onClose }: { model: AiModel | null; onClose: () => v
   const [detected, setDetected] = useState<{ name: string; size: number }[] | null>(null);
   const [detectErr, setDetectErr] = useState<string | null>(null);
   const [pullName, setPullName] = useState("qwen3:8b");
+  const [preset, setPreset] = useState("");
   const [saving, setSaving] = useState(false);
   const info = PROVIDER_INFO[f.provider];
   const set = (p: Partial<AiModelInput>) => setF((x) => ({ ...x, ...p }));
@@ -286,6 +329,18 @@ function ModelForm({ model, onClose }: { model: AiModel | null; onClose: () => v
         <div className="dialog-head"><span>{model ? `Edit ${model.name}` : "Add a model"}</span><button className="icon-btn" aria-label="Close" onClick={onClose}><X size={14} /></button></div>
         <form className="dialog-body" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="st-form-section">Model</div>
+          {!model && (
+            <Field label="Start from" hint={MODEL_PRESETS.find((p) => p.id === preset)?.note}>
+              <select className="input" value={preset} onChange={(e) => {
+                const p = MODEL_PRESETS.find((x) => x.id === e.target.value);
+                setPreset(e.target.value);
+                if (p) set({ provider: p.provider, baseUrl: p.baseUrl, modelId: p.modelId, name: p.id === "custom" ? f.name : `${p.label.split(" (")[0]}${p.modelId ? ` · ${p.modelId.split("/").pop()}` : ""}`, private: false });
+              }}>
+                <option value="">Choose a service…</option>
+                {MODEL_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Type" hint={info.hint}>
             <select className="input" value={f.provider} onChange={(e) => { const p = e.target.value as ProviderType; set({ provider: p, baseUrl: PROVIDER_INFO[p].baseUrl, private: PROVIDER_INFO[p].local || p === "claude-cli" }); }}>
               {PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_INFO[p].label}</option>)}

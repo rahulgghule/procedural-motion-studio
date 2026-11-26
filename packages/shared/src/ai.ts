@@ -7,6 +7,8 @@ import { z } from "zod";
 export const PROVIDERS = ["ollama", "lmstudio", "gemini", "openai-compatible", "claude-cli"] as const;
 export type ProviderType = (typeof PROVIDERS)[number];
 
+const PROVIDER_INFO_BASE = { gemini: "https://generativelanguage.googleapis.com/v1beta" };
+
 export const PROVIDER_INFO: Record<ProviderType, { label: string; local: boolean; needsKey: boolean; baseUrl: string; hint: string }> = {
   ollama: { label: "Ollama (offline)", local: true, needsKey: false, baseUrl: "http://127.0.0.1:11434", hint: "Runs on this PC. Install Ollama, then `ollama pull qwen3:8b`." },
   lmstudio: { label: "LM Studio (offline)", local: true, needsKey: false, baseUrl: "http://127.0.0.1:1234/v1", hint: "Runs on this PC. Start LM Studio's local server." },
@@ -14,6 +16,21 @@ export const PROVIDER_INFO: Record<ProviderType, { label: string; local: boolean
   "openai-compatible": { label: "OpenAI-compatible API", local: false, needsKey: true, baseUrl: "https://api.groq.com/openai/v1", hint: "Groq, OpenRouter, Mistral, Cerebras… (set the base URL)." },
   "claude-cli": { label: "Claude (subscription via Claude Code CLI)", local: false, needsKey: false, baseUrl: "", hint: "Uses your Claude subscription login on this PC. Personal use only." },
 };
+
+/**
+ * Ready-made setups for the "+ Add model" form. Most key-based services speak the OpenAI API, so
+ * they all use the "openai-compatible" provider with their own base URL and model id.
+ */
+export const MODEL_PRESETS: { id: string; label: string; provider: ProviderType; baseUrl: string; modelId: string; note: string }[] = [
+  { id: "deepseek", label: "DeepSeek", provider: "openai-compatible", baseUrl: "https://api.deepseek.com/v1", modelId: "deepseek-chat", note: "Key from platform.deepseek.com. Models: deepseek-chat, deepseek-reasoner." },
+  { id: "openrouter", label: "OpenRouter (many models, one key)", provider: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1", modelId: "deepseek/deepseek-chat", note: "Key from openrouter.ai. Model ids look like vendor/model, e.g. deepseek/deepseek-chat." },
+  { id: "groq", label: "Groq", provider: "openai-compatible", baseUrl: "https://api.groq.com/openai/v1", modelId: "llama-3.3-70b-versatile", note: "Key from console.groq.com. Very fast, free tier with limits." },
+  { id: "mistral", label: "Mistral", provider: "openai-compatible", baseUrl: "https://api.mistral.ai/v1", modelId: "mistral-small-latest", note: "Key from console.mistral.ai." },
+  { id: "cerebras", label: "Cerebras", provider: "openai-compatible", baseUrl: "https://api.cerebras.ai/v1", modelId: "llama-3.3-70b", note: "Key from cloud.cerebras.ai." },
+  { id: "together", label: "Together AI", provider: "openai-compatible", baseUrl: "https://api.together.xyz/v1", modelId: "deepseek-ai/DeepSeek-V3", note: "Key from api.together.ai." },
+  { id: "gemini", label: "Google Gemini", provider: "gemini", baseUrl: PROVIDER_INFO_BASE.gemini, modelId: "gemini-flash-lite-latest", note: "Key from aistudio.google.com/apikey." },
+  { id: "custom", label: "Other OpenAI-compatible service", provider: "openai-compatible", baseUrl: "", modelId: "", note: "Paste the service's base URL (usually ends in /v1) and model id from its docs." },
+];
 
 export interface ModelStatus { state: "unknown" | "ok" | "error"; message?: string; testedAt?: string }
 export interface Benchmark { at: string; tokensPerSec: number; avgMs: number; jsonValid: number; tasks: { name: string; ms: number; outTokens: number; jsonOk: boolean | null }[] }
@@ -83,6 +100,13 @@ export interface AiSettings {
   budgets: { dailyUsd: number | null; monthlyUsd: number | null; warnAt: number };
   /** Ask before every Claude call (approval gate). */
   askBeforeClaude: boolean;
+  /**
+   * Testing mode: every enabled model may do every task. If a model fails, is busy, out of
+   * tokens/quota or offline, the next one is used automatically (no question asked).
+   */
+  autoSwitch: boolean;
+  /** Order the models are tried in auto-switch mode (ids; models not listed come after, in list order). */
+  autoOrder: string[];
 }
 
 const target = z.string().min(1).max(80);
@@ -95,6 +119,8 @@ export const AiSettingsSchema = z.object({
   routing: z.record(z.enum(AI_TASK_IDS), z.object({ primary: target, fallback: target.nullable() })),
   budgets: z.object({ dailyUsd: z.number().min(0).nullable(), monthlyUsd: z.number().min(0).nullable(), warnAt: z.number().min(0.1).max(1) }),
   askBeforeClaude: z.boolean(),
+  autoSwitch: z.boolean().default(false),
+  autoOrder: z.array(target).max(100).default([]),
 });
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
@@ -106,6 +132,8 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   routing: Object.fromEntries(AI_TASKS.map((t) => [t.id, { primary: t.id === "asset_creation" ? "creative" : "master", fallback: null }])) as AiSettings["routing"],
   budgets: { dailyUsd: null, monthlyUsd: null, warnAt: 0.8 },
   askBeforeClaude: false,
+  autoSwitch: false,
+  autoOrder: [],
 };
 
 export const AiMessageSchema = z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(200_000) });

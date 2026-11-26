@@ -12,6 +12,11 @@ Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest 
 - **Edit the scene by prompt** in the AI chat ("make the background purple"): only the part that must change is sent to the model, the answer is checked, locked layers are never touched, and it is one undo step. Chat modes: Auto, Edit scene, Create asset, Ask.
 - Manual import of a code asset through the same pipeline (API).
 - A crashing panel now shows its error with "Try again" instead of blanking the app.
+- **More AI services with an API key:** the Add model form has ready presets for DeepSeek, OpenRouter, Groq, Mistral, Cerebras, Together AI, Gemini, or any other OpenAI-compatible service (paste its base URL).
+- **Auto-switch models** (Settings → Models, for building and testing): every enabled model can do every task; if one is out of tokens or quota, busy, offline or has a bad key, the next one in your chosen order is used automatically, and the app tells you which one answered.
+- Busy AI services (errors 500–504) are retried automatically (after 2, 5 and 10 s) before giving up; Test gives up after 30 s.
+- The sandbox also renders new assets at a second, bigger size: if the picture changes a lot (sizes in pixels not scaled), the model is asked to fix it before the asset reaches review.
+- Similarity: very dark or flat thumbnails no longer count as "looking the same"; text similarity handles short vs long descriptions; similarity can be re-checked per asset.
 
 **Fixed**
 - Keyboard shortcuts: darker, blurrier backdrop so the shortcuts are easier to read.

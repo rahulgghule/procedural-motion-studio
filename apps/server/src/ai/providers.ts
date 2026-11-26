@@ -8,7 +8,7 @@ import { config } from "../config";
  * Provider adapters. Each turns one chat request into one call and returns text + token usage.
  * Failures are classified so the router can stop and ask (limit / offline / auth) instead of guessing.
  */
-export interface ChatRequest { system?: string; messages: AiMessage[]; json?: boolean; maxTokens?: number; temperature?: number }
+export interface ChatRequest { system?: string; messages: AiMessage[]; json?: boolean; maxTokens?: number; temperature?: number; /** Per-request limit (default 180 s). */ timeoutMs?: number }
 export interface ChatResult { text: string; input: number; output: number; cached: number; costUsd?: number }
 export type ErrorKind = "offline" | "limit" | "auth" | "config" | "error";
 
@@ -18,14 +18,29 @@ export class ProviderError extends Error {
 
 const TIMEOUT_MS = 180_000;
 
-async function http(url: string, init: RequestInit, label: string): Promise<unknown> {
+/** "Busy" answers (overloaded / bad gateway) are temporary: wait and try again before giving up. */
+const BUSY = new Set([500, 502, 503, 504]);
+const RETRY_DELAYS_MS = [2000, 5000, 10000];
+
+async function http(url: string, init: RequestInit, label: string, timeoutMs = TIMEOUT_MS): Promise<unknown> {
   let res: Response;
-  try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch (e) {
-    const msg = (e as Error).message;
-    if (/timeout|aborted/i.test(msg)) throw new ProviderError("error", `${label} did not answer within ${TIMEOUT_MS / 1000} s`);
-    throw new ProviderError("offline", `${label} is not reachable (${(e as { cause?: { code?: string } }).cause?.code ?? msg})`);
+  let attempt = 0;
+  for (;;) {
+    try {
+      res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (/timeout|aborted/i.test(msg)) throw new ProviderError("limit", `${label} did not answer within ${Math.round(timeoutMs / 1000)} s (probably overloaded)`);
+      throw new ProviderError("offline", `${label} is not reachable (${(e as { cause?: { code?: string } }).cause?.code ?? msg})`);
+    }
+    if (!BUSY.has(res.status) || attempt >= RETRY_DELAYS_MS.length) break;
+    await res.text().catch(() => "");
+    await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    attempt++;
+  }
+  if (BUSY.has(res.status)) {
+    const detail = (await res.text().catch(() => "")).slice(0, 200);
+    throw new ProviderError("limit", `${label} is busy (${res.status}) and still busy after ${attempt + 1} tries. It's usually temporary: wait a minute, or switch model. ${detail}`);
   }
   const text = await res.text();
   let body: unknown = text;
@@ -48,7 +63,7 @@ async function ollama(m: AiModel, r: ChatRequest): Promise<ChatResult> {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ model: m.modelId, messages, stream: false, think: false, ...(r.json ? { format: "json" } : {}),
       options: { temperature: r.temperature ?? 0.4, ...(r.maxTokens ? { num_predict: r.maxTokens } : {}) } }),
-  }, "Ollama") as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number };
+  }, "Ollama", r.timeoutMs) as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number };
   return { text: body.message?.content ?? "", input: body.prompt_eval_count ?? 0, output: body.eval_count ?? 0, cached: 0 };
 }
 
@@ -59,7 +74,7 @@ async function openaiCompatible(m: AiModel, r: ChatRequest, key: string | null, 
     headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify({ model: m.modelId, messages, temperature: r.temperature ?? 0.4, ...(r.maxTokens ? { max_tokens: r.maxTokens } : {}),
       ...(r.json ? { response_format: { type: "json_object" } } : {}) }),
-  }, label) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
+  }, label, r.timeoutMs) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } };
   return { text: body.choices?.[0]?.message?.content ?? "", input: body.usage?.prompt_tokens ?? 0, output: body.usage?.completion_tokens ?? 0,
     cached: body.usage?.prompt_tokens_details?.cached_tokens ?? 0 };
 }
@@ -74,7 +89,7 @@ async function gemini(m: AiModel, r: ChatRequest, key: string | null): Promise<C
       contents: r.messages.map((x) => ({ role: x.role === "assistant" ? "model" : "user", parts: [{ text: x.content }] })),
       generationConfig: { temperature: r.temperature ?? 0.4, ...(r.maxTokens ? { maxOutputTokens: r.maxTokens } : {}), ...(r.json ? { responseMimeType: "application/json" } : {}) },
     }),
-  }, "Gemini") as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number; thoughtsTokenCount?: number } };
+  }, "Gemini", r.timeoutMs) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number; thoughtsTokenCount?: number } };
   const u = body.usageMetadata ?? {};
   return { text: body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "", input: u.promptTokenCount ?? 0,
     output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), cached: u.cachedContentTokenCount ?? 0 };

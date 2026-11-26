@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { LibraryCreateSchema, LibraryEditSchema, LibraryReviewSchema } from "@pms/shared";
-import { ingestCodeAsset, PipelineError } from "../ai/assetPipeline";
+import { ingestCodeAsset, PipelineError, updateSimilarity } from "../ai/assetPipeline";
 import { createAsset, getAsset, getCodeAsset, listAssets, listCodeAssets, reviewAsset, saveThumbnail, setPhash, thumbnailPath, updateAsset } from "../library/store";
 
 /** Asset library + Asset Review API. */
@@ -27,6 +27,10 @@ export async function libraryRoutes(app: FastifyInstance) {
       if (e instanceof PipelineError) return reply.code(422).send({ error: e.message, stage: e.stage });
       return fail(reply, e);
     }
+  });
+  /** Recompute the similarity check of one asset (e.g. after thumbnails / visual hashes changed). */
+  app.post<{ Params: { id: string } }>("/api/library/:id/similarity", async (req, reply) => {
+    try { return { similar: await updateSimilarity(await getAsset(req.params.id)) }; } catch (e) { return fail(reply, e); }
   });
   app.get<{ Params: { id: string } }>("/api/library/:id/code", async (req, reply) => {
     try { return await getCodeAsset(req.params.id); } catch (e) { return fail(reply, e); }

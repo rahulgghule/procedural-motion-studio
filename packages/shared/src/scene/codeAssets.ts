@@ -33,7 +33,8 @@ Rules:
 - No network, no DOM (except helpers.canvas), no window/document/globalThis, no eval/Function/import.
 - Units: 3D objects are about 1-2 units across, centred on the origin. 2D screen layers use pixels of a 1920x1080 frame, origin at the centre.
 - Backgrounds: a large sphere (radius ~500, side: BackSide) or ctx.setClearColor; they are locked to the camera.
-- Particles: a THREE.Points cloud; size attenuation scaled by env.pxScale.
+- Resolution-independent: multiply EVERY size in pixels by env.pxScale (output height / 1080), e.g. gl_PointSize = size * env.pxScale * (300.0 / -mvPosition.z) via a uniform you update in update(). The same frame must look the same at 320x200 and at 4K.
+- Particles: a THREE.Points cloud with point sizes scaled by env.pxScale (see above).
 - Keep it fast: it must render 60 fps in preview on a laptop GPU.`;
 
 export const CODE_CATEGORIES = ["object", "background", "particles"] as const;

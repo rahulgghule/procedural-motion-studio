@@ -224,7 +224,7 @@ Automating Youtube/
 | Demo robot (camera-move preview subject) | `packages/engine/src/assets/robot.ts`, def in `packages/shared/src/scene/assets.ts` (`robot`), used by `apps/web/src/library/previewDoc.ts` |
 | Per-user UI preferences (preview backgrounds, Inspector tab) | `apps/web/src/ui/prefs.ts` (`usePref`, localStorage, guarded), `apps/web/src/ui/BgControl.tsx` |
 | Category dropdown (library + review) | `apps/web/src/panels/Library/AssetsPanel.tsx` (`CategorySelect`, `categoryOptions`) |
-| AI types, settings, tasks (shared) | `packages/shared/src/ai.ts` (`PROVIDER_INFO`, `AI_TASKS`, `DEFAULT_AI_SETTINGS`, `AiRunSchema`) |
+| AI types, settings, tasks, model presets (shared) | `packages/shared/src/ai.ts` (`PROVIDER_INFO`, `MODEL_PRESETS`, `AI_TASKS`, `DEFAULT_AI_SETTINGS`, `AiRunSchema`) |
 | AI providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI) | `apps/server/src/ai/providers.ts` |
 | Model router (routing, limits, budgets, stop-and-ask, test, benchmark) | `apps/server/src/ai/router.ts` |
 | AI registry, settings, usage log (DB) | `apps/server/src/ai/store.ts`, `db/migrations/003_ai.sql` |
@@ -560,6 +560,8 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 | 2026-11-26 | The project is shown as a tree of TypeScript modules (project → scenes → code assets), generated from the scene files and written to `code/` on save. Read-only for now; editing code by prompt comes with the agents (v0.5) |
 | 2026-11-26 | Camera moves are previewed on the demo robot (code model from the owner's demo), not on Earth |
 | 2026-11-26 | Preview backgrounds (Asset preview: scene or flat colour; viewport: flat colour) are display-only per-user preferences and never change the export |
+| 2026-11-27 | **Auto-switch mode** (owner's request, for building/testing while no local model is installed): any enabled model does any task, failures skip to the next model in `autoOrder` without asking. Off = the original stop-and-ask behaviour |
+| 2026-11-27 | Key-based services are added as "OpenAI-compatible" models with presets (DeepSeek, OpenRouter, Groq, Mistral, Cerebras, Together) instead of one provider type each |
 | 2026-11-27 | AI-made assets are JavaScript with a fixed SDK (`create(ctx, params)`), checked statically, compiled with dangerous globals shadowed, crash-contained, sandbox-tested, and used in scenes only after approval. Personal local use; a stronger isolation (iframe/worker) can come later |
 | 2026-11-27 | The create-asset workflow is a LangGraph state graph run as a background job; a model stop ends the job and the app asks, then restarts it with the chosen model |
 | 2026-11-27 | Scene edits by prompt go through the Master in two steps (pick the part, edit only that part) and are validated before the app applies them as one undo step |
@@ -634,3 +636,8 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Fixed: `similar` is a reserved word in PostgreSQL (column renamed `similar_assets`); LangGraph node named like a state key; `eval` can't be a strict-mode parameter; narrow Asset Review layout overlap
   - Tested: typecheck clean, 73 unit tests; a hand-written "Purple nebula" went through check → sandbox (1.5 s) → Asset Review with thumbnail → 53% similar to the built-in Nebula; compare dialog; create-asset job stops and asks when no model answers
   - **Next:** a working model (Claude CLI login and/or Gemini key) to run the v0.5 "Done when"; then release v0.4 + v0.5
+- **2026-11-27 (v0.5 Gemini run):**
+  - Gemini set up by the owner (Master + Creative). Gemini Flash returned 503 (overloaded): added automatic retries for 500–504 and a 30 s Test timeout; switched the model id to `gemini-flash-lite-latest` (answers in ~4 s)
+  - First real AI run: "make a purple nebula background" → brief → code → sandbox caught a crash → automatic fix → metadata → Asset Review in 20 s. Instruct AI made v1.1.0 with brighter clouds
+  - Fixed: step labels named Claude when Gemini worked; dark thumbnails matched each other at 97% (flat dHashes now ignored; text similarity uses overlap too; POST /api/library/:id/similarity re-checks); assets whose pixel sizes don't scale looked different in the thumbnail and the editor (the sandbox now compares 320×200 with 960×600 and sends it back for a fix; SDK rule made explicit)
+  - Added: model presets (DeepSeek, OpenRouter, Groq, Mistral, Cerebras, Together, custom) and **auto-switch mode** with a try order; turned on for testing. Verified: Qwen offline → Gemini answered automatically

@@ -3,8 +3,9 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { ASSET_SDK, type AgentJob, type AiStop, type AiTaskId, type CodeAssetDraft, type LibraryAsset } from "@pms/shared";
 import type { SandboxResult } from "@pms/rendering";
 import { checkDraft, PipelineError, sandbox, storeTested } from "./assetPipeline";
-import { runTask } from "./router";
+import { resolveModelId, runTask } from "./router";
 import { getCodeAsset, getAsset } from "../library/store";
+import { getModel, getSettings } from "./store";
 
 /**
  * v0.5 agents (SPEC §6.1). The create-asset workflow is a LangGraph state graph:
@@ -62,6 +63,7 @@ Expose 3-8 useful params (colours, speed, size, density…). Read them with num/
 export function startCreateAsset(input: CreateAssetInput): AgentJob {
   const job: AgentJob = { id: randomUUID(), kind: "create-asset", status: "running", steps: [], startedAt: Date.now() };
   jobs.set(job.id, job);
+  const names = { master: "Master", creative: "Creative model" };
   const step = (at: string, label: string, detail?: string) => {
     for (const s of job.steps) if (s.state === "running") s.state = "done";
     job.steps.push({ at, label, detail, state: "running" });
@@ -75,7 +77,7 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
 
   const graph = new StateGraph(State)
     .addNode("refine", async (s: S) => {
-      step("refine", "Master is refining the request");
+      step("refine", `${names.master} is refining the request`, "Master model");
       const base = s.baseCode ? `\nThe owner wants to CHANGE an existing asset. Describe exactly what to change and what must stay the same.` : "";
       const r = await call("master", "prompt_refine",
         `You turn a creator's rough request into a precise brief for a motion-graphics programmer who writes three.js code assets for videos. ` +
@@ -84,7 +86,7 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
       return { brief: r.text.trim() || s.input.request };
     })
     .addNode("create", async (s: S) => {
-      step("create", s.baseCode ? "Claude is changing the asset code" : "Claude is writing the asset code");
+      step("create", s.baseCode ? `${names.creative} is changing the asset code` : `${names.creative} is writing the asset code`, "Creative model");
       const user = s.baseCode
         ? `Brief:\n${s.brief}\n\nOwner's instruction: ${s.input.request}\n\nCurrent asset (JSON with its code):\n${s.baseCode}\n\nReturn the complete updated asset.`
         : `Brief:\n${s.brief}\n\nOwner's words: ${s.input.request}`;
@@ -107,7 +109,7 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
       }
     })
     .addNode("fix", async (s: S) => {
-      step("fix", "Claude is fixing a problem", s.lastError?.slice(0, 200));
+      step("fix", `${names.creative} is fixing a problem`, s.lastError?.slice(0, 200));
       const r = await call("creative", "asset_creation", `You write code assets for Extral Studio.\n\n${ASSET_SDK}\n\n${DRAFT_FORMAT}`,
         `Your previous asset failed this check:\n${s.lastError}\n\nPrevious reply:\n${JSON.stringify(s.rawDraft ?? "").slice(0, 50_000)}\n\nFix it and return the complete corrected JSON.`, true, 16000);
       let raw: unknown = null, err: string | null = null;
@@ -115,7 +117,7 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
       return { rawDraft: raw, lastError: err, attempts: s.attempts + 1 };
     })
     .addNode("librarian", async (s: S) => {
-      step("librarian", "Librarian is writing metadata");
+      step("librarian", `Librarian (${names.master}) is writing metadata`);
       const d = s.draft!;
       try {
         const r = await call("master", "metadata_tags", "You catalogue motion-graphics assets. Reply with JSON only.",
@@ -158,6 +160,11 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
 
   void (async () => {
     try {
+      // Show which models do the work (the routing slots decide; overrides win).
+      const settings = await getSettings();
+      const nameOf = async (id: string) => (await getModel(id))?.name ?? id;
+      names.master = await nameOf(resolveModelId(settings, "prompt_refine", input.overrides?.master));
+      names.creative = await nameOf(resolveModelId(settings, "asset_creation", input.overrides?.creative));
       let baseCode: string | null = null;
       if (input.baseAssetId) {
         const c = await getCodeAsset(input.baseAssetId);
