@@ -1,0 +1,20 @@
+{
+  "name": "procedural-motion-studio",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pms/server --filter @pms/web dev",
+    "build": "pnpm --filter @pms/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:determinism": "pnpm --filter @pms/server determinism",
+    "db:migrate": "pnpm --filter @pms/server db:migrate",
+    "backup": "node scripts/backup.mjs",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

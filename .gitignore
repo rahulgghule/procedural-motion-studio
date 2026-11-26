@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+.vite/
+coverage/
+# Large/generated outputs never go in Git (they live in ../studio-data)
+renders/
+tmp/

@@ -1,0 +1,24 @@
+{
+  "name": "@pms/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:migrate": "tsx src/db/migrate-cli.ts",
+    "determinism": "tsx src/scripts/determinism.ts"
+  },
+  "dependencies": {
+    "@pms/rendering": "workspace:*",
+    "@pms/shared": "workspace:*",
+    "fastify": "^5.1.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2"
+  }
+}
