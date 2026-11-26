@@ -5,8 +5,8 @@
 import { produce } from "immer";
 import {
   SCENE_TEMPLATES, defaultParams, getAssetDef, keyIndexAt, makeObject, sampleVec3, uid, upsertKey,
-  type AudioClip, type AudioTrack, type CameraProp, type Ease, type Key, type ObjectDoc, type OutputSettings,
-  type ProjectState, type SceneDoc, type TransformProp, type Vec3,
+  type AudioClip, type AudioTrack, type CameraProp, type Ease, type Key, type LibraryRef, type ObjectDoc, type OutputSettings,
+  type Params, type ProjectState, type SceneDoc, type Space, type TransformProp, type Vec3,
 } from "@pms/shared";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -81,11 +81,16 @@ export function replaceScene(s: ProjectState, scene: SceneDoc): ProjectState {
 
 // ---------- objects ----------
 
-export function addObject(s: ProjectState, sceneId: string, asset: string, id = uid("obj")): { state: ProjectState; id: string } {
+export interface AssetPreset { params?: Params; library?: LibraryRef; name?: string }
+
+export function addObject(s: ProjectState, sceneId: string, asset: string, id = uid("obj"), preset: AssetPreset = {}): { state: ProjectState; id: string } {
   const def = getAssetDef(asset);
   if (!def || def.category !== "object" || !s.scenes[sceneId]) return { state: s, id: "" };
-  const count = s.scenes[sceneId]!.objects.filter((o) => o.asset === asset).length;
-  const obj = makeObject(asset, count ? `${def.name} ${count + 1}` : def.name, { id });
+  const base = preset.name ?? def.name;
+  const count = s.scenes[sceneId]!.objects.filter((o) => o.name === base || o.name.startsWith(`${base} `)).length;
+  const obj = makeObject(asset, count ? `${base} ${count + 1}` : base, {
+    id, ...(preset.params ? { params: { ...defaultParams(asset), ...preset.params } } : {}), ...(preset.library ? { library: preset.library } : {}),
+  });
   return { state: produce(s, (d) => { d.scenes[sceneId]!.objects.push(obj); }), id: obj.id };
 }
 
@@ -142,6 +147,20 @@ export function toggleKey(s: ProjectState, sceneId: string, objId: string, prop:
       o.tracks[prop] = upsertKey(keys, r3(t), current);
     }
   });
+}
+
+/** Key position, rotation and scale at time t (current values), skipping props that already have a key there. */
+export function insertAllKeys(s: ProjectState, sceneId: string, objId: string, t: number): ProjectState {
+  return updateObject(s, sceneId, objId, (o) => {
+    for (const prop of ["position", "rotation", "scale"] as const) {
+      if (keyIndexAt(o.tracks[prop], t) >= 0) continue;
+      o.tracks[prop] = upsertKey(o.tracks[prop], r3(t), sampleVec3(o.tracks[prop], t, o.transform[prop]));
+    }
+  });
+}
+
+export function setParticlesPreset(s: ProjectState, sceneId: string, asset: string, preset: AssetPreset): ProjectState {
+  return updateScene(s, sceneId, (sc) => { sc.particles = { enabled: true, asset, params: { ...defaultParams(asset), ...(preset.params ?? {}) } }; });
 }
 
 // ---------- camera ----------
@@ -217,11 +236,67 @@ export const deleteKey = (s: ProjectState, sceneId: string, owner: KeyOwner, ind
 
 // ---------- background / particles ----------
 
-export function setBackground(s: ProjectState, sceneId: string, asset: string): ProjectState {
+export function setBackground(s: ProjectState, sceneId: string, asset: string, preset?: AssetPreset): ProjectState {
   return updateScene(s, sceneId, (sc) => {
-    if (sc.background.asset !== asset) sc.background = { asset, params: defaultParams(asset) };
+    if (preset) sc.background = { asset, params: { ...defaultParams(asset), ...preset.params }, locked: sc.background.locked ?? true, ...(preset.library ? { library: preset.library } : {}) };
+    else if (sc.background.asset !== asset) sc.background = { asset, params: defaultParams(asset), locked: sc.background.locked ?? true };
   });
 }
+
+export const setBackgroundLocked = (s: ProjectState, sceneId: string, locked: boolean) =>
+  updateScene(s, sceneId, (sc) => { sc.background.locked = locked; });
+
+// ---------- layers (2D/3D space, order) ----------
+
+/** Switch a layer between 3D World and 2D Screen. Units differ, so the transform resets to the frame centre. */
+export function setObjectSpace(s: ProjectState, sceneId: string, objId: string, space: Space): ProjectState {
+  return updateObject(s, sceneId, objId, (o) => {
+    if (o.space === space) return;
+    o.space = space;
+    o.transform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
+    o.tracks = {};
+  });
+}
+
+/** Move a layer in the stack (later = drawn on top). */
+export function moveObjectLayer(s: ProjectState, sceneId: string, objId: string, toIndex: number): ProjectState {
+  const list = s.scenes[sceneId]?.objects;
+  const from = list?.findIndex((o) => o.id === objId) ?? -1;
+  if (!list || from < 0) return s;
+  const to = clamp(toIndex, 0, list.length - 1);
+  if (from === to) return s;
+  return updateScene(s, sceneId, (sc) => {
+    const [o] = sc.objects.splice(from, 1);
+    sc.objects.splice(to, 0, o!);
+  });
+}
+
+// ---------- camera lens + motion (code) ----------
+
+export const setCameraLens = (s: ProjectState, sceneId: string, patch: { fov?: number; roll?: number }) =>
+  updateScene(s, sceneId, (sc) => {
+    if (patch.fov !== undefined) sc.camera.fov = r3(clamp(patch.fov, 5, 120));
+    if (patch.roll !== undefined) sc.camera.roll = r3(clamp(patch.roll, -360, 360));
+  });
+
+/** Set (or clear) the scene's camera movement code asset. A new motion spans the whole scene by default. */
+export function setCameraMotion(s: ProjectState, sceneId: string, asset: string | null, preset?: AssetPreset): ProjectState {
+  return updateScene(s, sceneId, (sc) => {
+    if (!asset) { sc.camera.motion = null; return; }
+    const params: Params = { ...defaultParams(asset), ...(preset?.params ?? {}) };
+    if (!preset?.params?.duration && asset !== "shake") { params.start = 0; params.duration = sc.duration; }
+    sc.camera.motion = { asset, params, ...(preset?.library ? { library: preset.library } : {}) };
+  });
+}
+
+export const setMotionParams = (s: ProjectState, sceneId: string, patch: Params) =>
+  updateScene(s, sceneId, (sc) => {
+    if (!sc.camera.motion) return;
+    const p = { ...sc.camera.motion.params, ...patch };
+    if (typeof p.start === "number") p.start = r3(clamp(p.start, 0, sc.duration));
+    if (typeof p.duration === "number") p.duration = r3(clamp(p.duration, 0.1, 600));
+    sc.camera.motion.params = p;
+  });
 
 export function setParticles(s: ProjectState, sceneId: string, enabled: boolean, asset = "dust"): ProjectState {
   return updateScene(s, sceneId, (sc) => {

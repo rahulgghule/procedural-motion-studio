@@ -32,4 +32,4 @@ Write-Host "Database ready. Applying migrations..."
 Push-Location $repo
 pnpm db:migrate
 Pop-Location
-Write-Host "Done. Restart Motion Studio to connect."
+Write-Host "Done. Restart Extral Studio to connect."

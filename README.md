@@ -1,4 +1,4 @@
-# Motion Studio (Procedural Motion Studio)
+# Extral Studio (repo: procedural-motion-studio)
 
 A local, web-based studio that turns scripts into 2D/3D motion-graphics videos using a growing asset library and AI.
 
@@ -14,7 +14,7 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173, or double-click the **Motion Studio** desktop shortcut.
+Open http://localhost:5173, or double-click the **Extral Studio** desktop shortcut.
 
 To set up the database (once):
 

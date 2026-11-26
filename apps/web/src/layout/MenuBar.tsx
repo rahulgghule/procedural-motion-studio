@@ -1,10 +1,10 @@
-import { Copy, FilePlus, FolderOpen, Info, Keyboard, Maximize, Mic, Moon, Music, Plus, Redo2, Save, Share, Sun, Trash2, Undo2 } from "lucide-react";
-import { APP_VERSION, ASSETS, SCENE_TEMPLATES } from "@pms/shared";
+import { Copy, FilePlus, FolderOpen, FolderOutput, Info, Keyboard, Maximize, Maximize2, Mic, Moon, Music, Redo2, Save, Share, Sun, Trash2, Undo2, Video } from "lucide-react";
+import { APP_VERSION } from "@pms/shared";
 import { useEditor } from "../editor/EditorContext";
 import { useProject } from "../project/ProjectContext";
 import type { LayoutApi } from "../dock/useLayout";
-import { LAYOUT_PRESETS } from "../dock/presets";
 import { useDialog } from "../ui/Dialog";
+import { BrandLogo } from "../ui/Icon";
 import { MenuList, type MenuEntry } from "../ui/MenuList";
 import { Popover } from "../ui/Popover";
 import { useToast } from "../ui/Toast";
@@ -19,7 +19,6 @@ export function MenuBar({ layout }: { layout: LayoutApi }) {
   const toast = useToast();
   const [theme, setTheme] = useTheme();
   const sel = ed.selection;
-  const sceneId = ed.currentSlot?.id;
 
   const menus: { label: string; items: MenuEntry[] }[] = [
     { label: "File", items: [
@@ -32,45 +31,29 @@ export function MenuBar({ layout }: { layout: LayoutApi }) {
       { label: "Import music…", icon: Music, onClick: () => ed.actions.importAudio("music") },
       "sep",
       { label: "Export video", icon: Share, shortcut: "Ctrl+E", onClick: () => void ed.actions.exportVideo() },
+      { label: "Export location…", icon: FolderOutput, hint: ed.project?.project.output.exportDir ?? "asks on first export", onClick: () => void ed.actions.chooseExportFolder() },
     ] },
     { label: "Edit", items: [
       { label: "Undo", icon: Undo2, shortcut: "Ctrl+Z", disabled: !store.canUndo, onClick: store.undo },
       { label: "Redo", icon: Redo2, shortcut: "Ctrl+Y", disabled: !store.canRedo, onClick: store.redo },
       "sep",
       { label: "Duplicate", icon: Copy, shortcut: "Ctrl+D", disabled: sel.kind !== "object" && sel.kind !== "scene", onClick: ed.actions.duplicateSelection },
-      { label: "Delete", icon: Trash2, shortcut: "Del", disabled: sel.kind === "none" || sel.kind === "camera", onClick: ed.actions.deleteSelection },
+      { label: "Delete", icon: Trash2, shortcut: "Del", disabled: sel.kind === "none" || sel.kind === "camera" || sel.kind === "layer" || sel.kind === "asset", onClick: ed.actions.deleteSelection },
       { label: "Deselect", shortcut: "Esc", disabled: sel.kind === "none", onClick: () => ed.select({ kind: "none" }) },
     ] },
     { label: "View", items: [
       { section: "Theme" },
       { label: "Dark", icon: Moon, checked: theme === "dark", onClick: () => setTheme("dark") },
       { label: "Light", icon: Sun, checked: theme === "light", onClick: () => setTheme("light") },
-      { section: "Layout" },
-      ...Object.entries(LAYOUT_PRESETS).map(([k, p]) => ({ label: p.label, hint: p.hint, onClick: () => layout.applyPreset(k) })),
+      { section: "Viewport" },
+      { label: "Camera preview", icon: Video, shortcut: "0", checked: ed.viewMode === "camera", onClick: () => ed.setViewMode(ed.viewMode === "camera" ? "edit" : "camera") },
+      { label: "Maximize active panel", icon: Maximize2, shortcut: "Ctrl+Space", disabled: !ed.activePanel, onClick: () => ed.activePanel && layout.toggleMaximize(ed.activePanel.id) },
       "sep",
       { label: "Full screen", icon: Maximize, shortcut: "F11", onClick: toggleFullscreen },
     ] },
-    { label: "Scene", items: [
-      { section: "Add scene" },
-      ...Object.entries(SCENE_TEMPLATES).map(([k, t]) => ({ label: t.label, icon: Plus, hint: t.hint, onClick: () => ed.actions.addScene(k) })),
-      "sep",
-      { label: "Rename current scene…", disabled: !sceneId, onClick: () => sceneId && void ed.actions.renameScene(sceneId) },
-      { label: "Duplicate current scene", disabled: !sceneId, onClick: () => sceneId && ed.actions.duplicateScene(sceneId) },
-      { label: "Delete current scene", danger: true, disabled: !sceneId || ed.layout.length <= 1, onClick: () => sceneId && void ed.actions.deleteScene(sceneId) },
-      { section: "Add object" },
-      ...ASSETS.filter((a) => a.category === "object").map((a) => ({ label: a.name, onClick: () => ed.actions.addAsset(a.id) })),
-    ] },
-    { label: "Timeline", items: [
-      { label: ed.playing ? "Pause" : "Play", shortcut: "Space", onClick: ed.togglePlay },
-      { label: "Go to start", shortcut: "Home", onClick: () => ed.seek(0) },
-      { label: "Go to end", shortcut: "End", onClick: () => ed.seek(ed.total) },
-      { label: "Back 1 second", shortcut: "J", onClick: () => ed.seek(Math.max(0, ed.time - 1)) },
-      { label: "Previous frame", shortcut: "←", onClick: () => ed.seek(Math.max(0, ed.time - 1 / ed.fps)) },
-      { label: "Next frame", shortcut: "→", onClick: () => ed.seek(Math.min(ed.total, ed.time + 1 / ed.fps)) },
-    ] },
     { label: "Help", items: [
       { label: "Keyboard shortcuts", icon: Keyboard, onClick: ed.actions.showShortcuts },
-      { label: "About Motion Studio", icon: Info, onClick: () => dialog.info({ title: "About Motion Studio", body: <p>Motion Studio v{APP_VERSION}<br />Procedural motion-graphics studio. Read PROJECT.md for the roadmap.</p> }) },
+      { label: "About Extral Studio", icon: Info, onClick: () => dialog.info({ title: "About Extral Studio", body: <div className="about-body"><BrandLogo className="about-logo" /><p>Extral Studio v{APP_VERSION}<br />Procedural motion-graphics studio. Read PROJECT.md for the roadmap.</p></div> }) },
     ] },
   ];
 

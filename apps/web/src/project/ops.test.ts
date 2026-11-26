@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { newProjectState, sceneLayout, type ProjectState } from "@pms/shared";
 import {
-  addClip, addObject, addScene, deleteKey, deleteScene, duplicateObject, duplicateScene, moveKey, moveScene,
-  setCamera, setKeyEase, setSceneDuration, setTransform, toggleKey, trimClipEnd, trimClipStart, updateClip,
+  addClip, addObject, addScene, deleteKey, deleteScene, duplicateObject, duplicateScene, moveKey, moveObjectLayer, moveScene,
+  setCamera, setCameraLens, setCameraMotion, setKeyEase, setMotionParams, setObjectSpace, setSceneDuration, setTransform, toggleCameraKey, toggleKey,
+  trimClipEnd, trimClipStart, updateClip,
 } from "./ops";
 
 const fresh = (): ProjectState => newProjectState("p", "P");
@@ -58,7 +59,9 @@ describe("transform and keyframes", () => {
   });
   it("moves keys (re-sorted, clamped to scene), sets ease, deletes", () => {
     let s = fresh();
-    const sid = first(s); // earth template: camera has keys at 0 and 8
+    const sid = first(s);
+    s = toggleCameraKey(s, sid, "position", 0); // key at 0
+    s = setCamera(s, sid, "position", [1, 1, 4], 8); // auto-key at 8
     const owner = { kind: "camera" as const, prop: "position" as const };
     const m = moveKey(s, sid, owner, 0, 99);
     expect(m.index).toBe(0);
@@ -78,6 +81,33 @@ describe("transform and keyframes", () => {
     const copy = d.state.scenes[sid]!.objects[1]!;
     expect(copy.transform.position[0]).toBe(0.5);
     expect(copy.tracks).toEqual({});
+  });
+});
+
+describe("v0.3 layer and camera ops", () => {
+  it("switching space resets the transform; layers reorder", () => {
+    let s = fresh();
+    const sid = first(s);
+    const a = addObject(s, sid, "text", "obj-a", { params: { text: "Hi" }, library: { id: "title-x", version: "1.0.0" } });
+    s = setTransform(a.state, sid, "obj-a", "position", [100, 50, 0], 0);
+    let o = s.scenes[sid]!.objects.find((x) => x.id === "obj-a")!;
+    expect([o.space, o.params.text, o.library?.id]).toEqual(["screen", "Hi", "title-x"]);
+    s = setObjectSpace(s, sid, "obj-a", "world");
+    o = s.scenes[sid]!.objects.find((x) => x.id === "obj-a")!;
+    expect(o.transform.position).toEqual([0, 0, 0]);
+    s = moveObjectLayer(s, sid, "obj-a", 0);
+    expect(s.scenes[sid]!.objects[0]!.id).toBe("obj-a");
+  });
+  it("camera motion spans the scene by default; params clamp; lens clamps", () => {
+    let s = fresh();
+    const sid = first(s);
+    s = setCameraMotion(s, sid, "orbit");
+    expect(s.scenes[sid]!.camera.motion).toMatchObject({ asset: "orbit", params: { start: 0, duration: 8 } });
+    s = setMotionParams(s, sid, { start: 99 });
+    expect(s.scenes[sid]!.camera.motion!.params.start).toBe(8);
+    s = setCameraLens(s, sid, { fov: 500, roll: 15 });
+    expect([s.scenes[sid]!.camera.fov, s.scenes[sid]!.camera.roll]).toEqual([120, 15]);
+    expect(setCameraMotion(s, sid, null).scenes[sid]!.camera.motion).toBeNull();
   });
 });
 

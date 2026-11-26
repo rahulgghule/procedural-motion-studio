@@ -12,11 +12,11 @@ export const DEFAULT_PRESET = "studio";
 export const LAYOUT_PRESETS: Record<string, { label: string; hint: string; build: () => LayoutNode }> = {
   studio: {
     label: "Studio",
-    hint: "All six panels",
+    hint: "Scene, viewport, inspector / timeline, library, export",
     build: () =>
       s("column", [0.64, 0.36],
-        s("row", [0.2, 0.56, 0.24], p("assets"), p("viewport"), p("properties")),
-        s("row", [0.56, 0.22, 0.22], p("timeline"), p("export"), p("ai"))),
+        s("row", [0.18, 0.56, 0.26], p("scene"), p("viewport"), p("properties")),
+        s("row", [0.54, 0.28, 0.18], p("timeline"), p("assets"), p("export"))),
   },
   editing: {
     label: "Editing",

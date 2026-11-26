@@ -1,4 +1,4 @@
-import type { ExportJob, ExportRequest, HealthStatus, ProjectState, ProjectSummary, SceneDoc } from "@pms/shared";
+import type { ExportJob, ExportRequest, HealthStatus, LibraryAsset, Params, ProjectState, ProjectSummary, SceneDoc } from "@pms/shared";
 
 /** All calls go to the local Fastify server through the Vite /api proxy. */
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -36,4 +36,21 @@ export const api = {
       method: "POST", body: file, headers: { "content-type": "application/octet-stream", "x-filename": encodeURIComponent(file.name) },
     }),
   fileUrl: (projectId: string, rel: string) => `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(rel)}`,
+  /** Opens the Windows folder picker on this PC; null if cancelled. */
+  pickFolder: (initial?: string) => call<{ path: string | null }>("/api/system/pick-folder", { method: "POST", body: JSON.stringify({ initial }) }),
+
+  // ---- asset library ----
+  library: (q: { status?: string; q?: string; category?: string } = {}) =>
+    call<LibraryAsset[]>(`/api/library?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  libraryCreate: (a: { name: string; base: string; params: Params; description?: string; tags?: string[]; parentId?: string | null; source?: "user" | "promoted" }) =>
+    call<LibraryAsset>("/api/library", { method: "POST", body: JSON.stringify(a) }),
+  libraryUpdate: (id: string, patch: Partial<Pick<LibraryAsset, "name" | "description" | "category" | "subcategory" | "tags" | "params" | "rating" | "reviewNotes">>) =>
+    call<LibraryAsset>(`/api/library/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  libraryReview: (id: string, r: { action: "approve" | "reject" | "request_changes"; rating?: number | null; reason?: string; as?: "new" | "version" | "variant"; parentId?: string | null }) =>
+    call<LibraryAsset>(`/api/library/${id}/review`, { method: "POST", body: JSON.stringify(r) }),
+  libraryBatchReview: (ids: string[], action: "approve" | "reject", reason?: string) =>
+    call<LibraryAsset[]>("/api/library/batch-review", { method: "POST", body: JSON.stringify({ ids, action, reason }) }),
+  libraryThumbnail: (id: string, png: Blob) =>
+    call<{ ok: true }>(`/api/library/${id}/thumbnail`, { method: "PUT", body: png, headers: { "content-type": "image/png" } }),
+  thumbnailUrl: (id: string, v?: string) => `/api/library/${id}/thumbnail${v ? `?v=${encodeURIComponent(v)}` : ""}`,
 };

@@ -1,4 +1,6 @@
-# Procedural Motion Studio: Detailed Specification (SPEC)
+# Extral Studio: Detailed Specification (SPEC)
+
+> The product was named Procedural Motion Studio when this spec was written; it is now **Extral Studio**.
 
 > **Read `../PROJECT.md` first.** It is the master file: current status, rules, architecture and roadmap. This SPEC holds the **full detail** of the agreed design (exact colors, export options, asset metadata fields, agent behavior, and so on). Open only the section you need for the current task. Where this SPEC and `PROJECT.md` disagree about what is *built*, `PROJECT.md` wins; this SPEC describes the *intended* design.
 
@@ -199,6 +201,8 @@ The same applies if Ollama isn't running, or if Claude's subscription limit is r
 ---
 
 ## 7. Asset system (top priority)
+
+> **Built in v0.3 (2026-11-26):** assets are **code** (three.js / canvas), never imported meshes. A library item is a preset of a built-in code asset (`base` + `params` + metadata, `studio-data/library/<id>/`), with categories 3D object, 2D screen layer, background, particles and camera move. Each scene layer has a space (3D World or 2D Screen). Review = approve as new/version/variant, request changes, reject with a reason; all decisions go to `asset_events`. Custom code modules and the similarity check (§7.4) come with AI asset generation (v0.5). See PROJECT.md §10–§11.
 
 ### 7.1 What counts as an asset
 

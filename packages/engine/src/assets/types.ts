@@ -16,8 +16,10 @@ export interface AssetCtx {
 export interface AssetEnv {
   /** World-space direction towards the sun. */
   sunDir: THREE.Vector3;
-  /** Output height / 1080: scales pixel sizes (stars, particles) so 4K matches preview. */
+  /** Output height / 1080: scales pixel sizes (stars, particles, 2D text) so 4K matches preview. */
   pxScale: number;
+  /** Scene length in seconds (for fade-outs at the scene end). */
+  duration: number;
 }
 
 export interface AssetInstance {

@@ -27,22 +27,48 @@ export interface Transform {
 export type ParamValue = number | string | boolean;
 export type Params = Record<string, ParamValue>;
 
+/**
+ * Where a layer lives.
+ * - "world": code-3D object in the scene; moves in perspective when the camera moves (e.g. Earth).
+ * - "screen": 2D layer locked to the camera frame; never distorted by camera moves (titles, shapes,
+ *   labels). Units are pixels of a 1080-px-tall frame, origin at the frame centre, +y up.
+ */
+export type Space = "world" | "screen";
+
+/** Which library asset an object/background/motion came from (copy-on-use record). */
+export interface LibraryRef {
+  id: string;
+  version: string;
+}
+
 export interface ObjectDoc {
   id: string;
   name: string;
-  /** Built-in asset id (v0.2) — library assets from v0.3. */
+  /** Code implementation id (packages/engine/src/assets). */
   asset: string;
   params: Params;
+  space: Space;
   transform: Transform;
   tracks: Partial<Record<TransformProp, Key<Vec3>[]>>;
   /** Manual edits are locked: AI agents must not change this object (v0.5+). */
   locked: boolean;
   visible: boolean;
+  library?: LibraryRef;
 }
 
 export interface BackgroundDoc {
   asset: string;
   params: Params;
+  /** Locked to the camera (stays still on screen when the camera moves). Default true. */
+  locked: boolean;
+  library?: LibraryRef;
+}
+
+/** A camera movement: a code asset (dolly, orbit, …) with parameters, applied on top of the camera pose. */
+export interface MotionDoc {
+  asset: string;
+  params: Params;
+  library?: LibraryRef;
 }
 
 export interface LightingDoc {
@@ -57,8 +83,13 @@ export type CameraProp = "position" | "target";
 export interface CameraDoc {
   position: Vec3;
   target: Vec3;
+  /** Field of view in degrees (smaller = zoomed in). */
   fov: number;
+  /** Roll around the viewing axis, degrees. */
+  roll: number;
   tracks: Partial<Record<CameraProp, Key<Vec3>[]>>;
+  /** Camera movement code asset, or null. */
+  motion: MotionDoc | null;
 }
 
 export interface ParticlesDoc {
@@ -106,6 +137,31 @@ export interface OutputSettings {
   resolution: "720p" | "1080p" | "1440p" | "2160p";
   aspect: "16:9" | "9:16" | "1:1";
   fps: number;
+  /** Folder where exported videos are saved (chosen once, changeable). Empty = ask on first export. */
+  exportDir?: string;
+}
+
+/** A reviewed library asset: a code implementation (`base`) + parameter preset + metadata. */
+export type AssetStatus = "review" | "approved" | "rejected";
+export interface LibraryAsset {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  subcategory: string;
+  tags: string[];
+  base: string;
+  params: Params;
+  version: string;
+  parentId: string | null;
+  source: "builtin" | "user" | "promoted" | "ai";
+  status: AssetStatus;
+  rating: number | null;
+  reviewNotes: string;
+  rejectionReason: string;
+  thumbnail: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProjectDoc {

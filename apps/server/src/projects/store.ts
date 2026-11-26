@@ -7,16 +7,18 @@
  *   scenes/<sceneId>/assets/<assetId>/manifest.json   copy of each used asset's manifest
  *   scenes/<sceneId>/history/<timestamp>.json         snapshots (last 30)
  *   scenes/<sceneId>/index.html  loader: opens the scene in the studio renderer
+ *   code/project.ts, code/scenes/NN-name.ts  the project as code modules (generated on save, read-only)
  *   audio/                       imported audio files
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import {
-  ProjectStateSchema, assetManifest, newProjectState, slugify,
+  ProjectStateSchema, assetManifest, newProjectState, normalizeProject, projectCodeFiles, slugify,
   type ProjectState, type ProjectSummary, type SceneDoc,
 } from "@pms/shared";
 import { config } from "../config";
 import { getPool } from "../db";
+import { libraryRoot } from "../library/store";
 
 export const projectsRoot = () => resolve(config.dataDir, "projects");
 const PARTS = ["background", "camera", "lighting", "particles", "objects"] as const;
@@ -72,13 +74,13 @@ export function readProject(id: string): ProjectState {
   const project = readJson<ProjectState["project"]>(join(dir, "project.json"));
   const scenes: Record<string, SceneDoc> = {};
   for (const sid of project.scenes) scenes[sid] = readScene(join(dir, "scenes", sid));
-  return { project, scenes };
+  return normalizeProject({ project, scenes }); // fills fields added after v0.2
 }
 
 const loaderHtml = (projectId: string, sceneId: string) => `<!doctype html>
 <meta charset="utf-8">
 <title>${sceneId}</title>
-<!-- Scene loader: opens this scene in the Motion Studio renderer (the app must be running). -->
+<!-- Scene loader: opens this scene in the Extral Studio renderer (the app must be running). -->
 <script>location.href = "http://localhost:5173/render.html?project=${projectId}&scene=${sceneId}&w=1920&h=1080&view=1";</script>
 `;
 
@@ -104,13 +106,24 @@ function writeScene(projectId: string, dir: string, s: SceneDoc) {
     }
   }
   // Copy-on-use: record the manifest of every asset this scene uses.
-  const used = new Set([s.background.asset, ...(s.particles.enabled ? [s.particles.asset] : []), ...s.objects.map((o) => o.asset)]);
+  const used = new Set([s.background.asset, ...(s.particles.enabled ? [s.particles.asset] : []), ...s.objects.map((o) => o.asset),
+    ...(s.camera.motion ? [s.camera.motion.asset] : [])]);
   for (const a of used) {
     const m = assetManifest(a);
     const adir = join(dir, "assets", a);
     if (m && !existsSync(join(adir, "manifest.json"))) {
       mkdirSync(adir, { recursive: true });
       writeJson(join(adir, "manifest.json"), { ...m, copiedAt: new Date().toISOString() });
+    }
+  }
+  // Library assets: copy the library manifest (exact version used) into the scene.
+  const refs = [s.background.library, s.camera.motion?.library, ...s.objects.map((o) => o.library)].filter(Boolean) as { id: string; version: string }[];
+  for (const r of refs) {
+    const src = join(libraryRoot(), r.id, "manifest.json");
+    const dst = join(dir, "assets", `lib-${r.id}@${r.version}`, "manifest.json");
+    if (/^[a-z0-9-]{1,80}$/.test(r.id) && existsSync(src) && !existsSync(dst)) {
+      mkdirSync(join(dst, ".."), { recursive: true });
+      writeFileSync(dst, readFileSync(src, "utf8"), "utf8");
     }
   }
   if (!existsSync(join(dir, "index.html"))) writeFileSync(join(dir, "index.html"), loaderHtml(projectId, s.id), "utf8");
@@ -129,7 +142,8 @@ export function writeProject(id: string, input: unknown): ProjectState {
   if (state.project.id !== id) throw new Error("Project id mismatch");
   const dir = projectDir(id);
   mkdirSync(join(dir, "scenes"), { recursive: true });
-  mkdirSync(join(dir, "audio"), { recursive: true });
+  // Everything about one video lives in its project folder.
+  for (const sub of ["audio", "renders", "reviews", "plan"]) mkdirSync(join(dir, sub), { recursive: true });
   state.project.updatedAt = new Date().toISOString();
   writeJson(join(dir, "project.json"), state.project);
   for (const sid of state.project.scenes) writeScene(id, join(dir, "scenes", sid), state.scenes[sid]!);
@@ -138,8 +152,18 @@ export function writeProject(id: string, input: unknown): ProjectState {
       rmSync(join(dir, "scenes", old), { recursive: true, force: true });
     }
   }
+  writeCode(dir, state);
   void touchDb(id, state.project.name);
   return state;
+}
+
+/** The project as code modules (same text as the Source code tab), refreshed on every save. */
+function writeCode(dir: string, state: ProjectState) {
+  const files = projectCodeFiles(state);
+  mkdirSync(join(dir, "code", "scenes"), { recursive: true });
+  for (const f of files) writeFileSync(join(dir, "code", f.path), f.code, "utf8");
+  const keep = new Set(files.map((f) => f.path.split("/").pop()));
+  for (const old of readdirSync(join(dir, "code", "scenes"))) if (!keep.has(old)) rmSync(join(dir, "code", "scenes", old), { force: true });
 }
 
 export function createProject(name: string): ProjectState {

@@ -1,5 +1,5 @@
 import { APP_VERSION, type HealthStatus } from "@pms/shared";
-import { Logo } from "../ui/Icon";
+import { BrandLogo } from "../ui/Icon";
 
 function Step({ label, state }: { label: string; state: "wait" | "ok" | "warn" | "err" }) {
   const text = { wait: "…", ok: "ready", warn: "not set up", err: "missing" }[state];
@@ -17,8 +17,8 @@ export function Splash({ health, visible, error }: { health?: HealthStatus; visi
   return (
     <div className={`splash ${visible ? "" : "hide"}`}>
       <div className="splash-card">
-        <Logo size={48} />
-        <h1>Motion Studio</h1>
+        <BrandLogo className="splash-logo" />
+        <h1 className="sr-only">Extral Studio</h1>
         <div className="hint mono" style={{ marginBottom: 16 }}>v{APP_VERSION} · procedural motion graphics</div>
         <Step label="Server" state={error ? "err" : s(true)} />
         <Step label="Database" state={s(health?.database.status === "connected", true)} />

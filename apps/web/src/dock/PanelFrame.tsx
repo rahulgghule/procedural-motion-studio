@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Columns2, Minimize2, Rows2, X } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, Columns2, Maximize2, Minimize2, Rows2, X } from "lucide-react";
+import { useEditor } from "../editor/EditorContext";
 import { MAX_PANELS, PANEL_TYPES, type PanelNode, type PanelType, type SplitDir } from "./layoutTree";
 import { PANELS } from "./panelRegistry";
 import type { LayoutApi } from "./useLayout";
@@ -16,8 +17,11 @@ export function PanelFrame(props: {
   total: number;
   collapsible: boolean;
   api: LayoutApi;
+  maximized?: boolean;
 }) {
   const { panel, api } = props;
+  const ed = useEditor();
+  const active = ed.activePanel?.id === panel.id;
   const def = PANELS[panel.type];
   const Icon = def.icon;
   const full = props.total >= MAX_PANELS;
@@ -54,9 +58,17 @@ export function PanelFrame(props: {
       onClick={() => api.close(panel.id)}><X size={14} strokeWidth={1.75} /></button>
   );
 
+  const maxBtn = (
+    <button className={`icon-btn ${props.maximized ? "on" : ""}`} title={props.maximized ? "Restore (Ctrl+Space)" : "Maximize (Ctrl+Space)"}
+      onClick={() => api.toggleMaximize(panel.id)}>
+      {props.maximized ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+    </button>
+  );
+
   return (
-    <section className={`area ${tiny ? "tiny" : ""}`} ref={ref}>
-      <header className="area-header" onDoubleClick={(e) => e.target === e.currentTarget && props.collapsible && api.toggleCollapse(panel.id)}>
+    <section className={`area ${tiny ? "tiny" : ""} ${active ? "active" : ""}`} ref={ref}
+      onPointerDownCapture={() => { if (!active) ed.setActivePanel({ id: panel.id, type: panel.type }); }}>
+      <header className="area-header" onDoubleClick={(e) => e.target === e.currentTarget && api.toggleMaximize(panel.id)}>
         <label className="area-type" title={`${def.label}: change panel type`}>
           <Icon size={14} strokeWidth={1.75} className="area-type-icon" />
           <select value={panel.type} onChange={(e) => api.setType(panel.id, e.target.value as PanelType)}>
@@ -65,15 +77,20 @@ export function PanelFrame(props: {
           <ChevronDown size={12} className="area-type-caret" />
         </label>
         <div className="spacer" />
-        <div className="area-actions">
-          <button className="icon-btn split-btn" disabled={full} title={full ? `Maximum ${MAX_PANELS} panels` : "Split right (duplicate)"}
-            onClick={() => api.split(panel.id, "row")}><Columns2 size={14} strokeWidth={1.75} /></button>
-          <button className="icon-btn split-btn" disabled={full} title={full ? `Maximum ${MAX_PANELS} panels` : "Split down (duplicate)"}
-            onClick={() => api.split(panel.id, "column")}><Rows2 size={14} strokeWidth={1.75} /></button>
-          <button className="icon-btn collapse-btn" disabled={!props.collapsible} title={props.collapsible ? "Collapse" : "Can't collapse the only open panel here"}
-            onClick={() => api.toggleCollapse(panel.id)}><Minimize2 size={14} strokeWidth={1.75} /></button>
-        </div>
-        {closeBtn}
+        {props.maximized ? maxBtn : (
+          <>
+            <div className="area-actions">
+              <button className="icon-btn split-btn" disabled={full} title={full ? `Maximum ${MAX_PANELS} panels` : "Split right (duplicate)"}
+                onClick={() => api.split(panel.id, "row")}><Columns2 size={14} strokeWidth={1.75} /></button>
+              <button className="icon-btn split-btn" disabled={full} title={full ? `Maximum ${MAX_PANELS} panels` : "Split down (duplicate)"}
+                onClick={() => api.split(panel.id, "column")}><Rows2 size={14} strokeWidth={1.75} /></button>
+              <button className="icon-btn collapse-btn" disabled={!props.collapsible} title={props.collapsible ? "Collapse" : "Can't collapse the only open panel here"}
+                onClick={() => api.toggleCollapse(panel.id)}><ChevronsDownUp size={14} strokeWidth={1.75} /></button>
+              {maxBtn}
+            </div>
+            {closeBtn}
+          </>
+        )}
       </header>
       <div className="area-body">
         {tiny ? (

@@ -1,12 +1,15 @@
 /**
  * Headless render target. The export pipeline (packages/rendering) opens
  *   /render.html?project=<id>&w=…&h=…            whole project timeline (all scenes)
+ *   /render.html?project=<id>&from=2&to=4&…      only scenes 3–5 (0-based indices), in order
  *   /render.html?scene=<builtin>&seed=…&w=…&h=…  built-in code scene (tests)
  * and calls window.__studio.renderFrame(t) for every frame. Same engine as the
  * editor preview. With &view=1 (scene folder index.html) it plays live instead.
  */
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/700.css";
 import { createDocRuntime, createRuntime, getScene } from "@pms/engine";
-import { locate, sceneLayout, totalDuration, type ProjectState } from "@pms/shared";
+import { locate, normalizeProject, sceneLayout, totalDuration, type ProjectState } from "@pms/shared";
 
 interface StudioHandle {
   ready: boolean;
@@ -34,9 +37,17 @@ async function main() {
   if (projectId) {
     const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
     if (!res.ok) throw new Error(`Project ${projectId} not found`);
-    const state = (await res.json()) as ProjectState;
+    const state = normalizeProject((await res.json()) as ProjectState);
+    // 2D text must be drawn with the real font before the first frame.
+    await Promise.all([document.fonts.load("400 72px Inter"), document.fonts.load("700 72px Inter")]).catch(() => undefined);
+    await document.fonts.ready;
     const only = q.get("scene");
     if (only) state.project.scenes = state.project.scenes.filter((s) => s === only);
+    if (q.has("from")) {
+      const from = Math.max(0, Number(q.get("from")) || 0);
+      const to = Math.max(from, Number(q.get("to") ?? from) || from);
+      state.project.scenes = state.project.scenes.slice(from, to + 1);
+    }
     const layout = sceneLayout(state);
     if (!layout.length) throw new Error("Project has no scenes");
     let current = layout[0]!.id;

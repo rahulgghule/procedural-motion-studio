@@ -92,7 +92,7 @@ describe("layout tree", () => {
 
   it("the default preset shows all six panel types", () => {
     const types = allPanels(LAYOUT_PRESETS[DEFAULT_PRESET]!.build()).map((p) => p.type).sort();
-    expect(types).toEqual(["ai", "assets", "export", "properties", "timeline", "viewport"]);
+    expect(types).toEqual(["assets", "export", "properties", "scene", "timeline", "viewport"]);
   });
 });
 

@@ -1,10 +1,10 @@
-# Motion Studio: Product Overview
+# Extral Studio: Product Overview
 
 *For creators, partners, businesses and stakeholders. No technical knowledge needed. Technical details are in `PROJECT.md`.*
 
 ## The idea in one sentence
 
-**Motion Studio turns a video script into a finished, professional motion-graphics video.** It reuses a growing library of its own animated assets and uses AI only where it adds value, while the creator stays in full control.
+**Extral Studio turns a video script into a finished, professional motion-graphics video.** It reuses a growing library of its own animated assets and uses AI only where it adds value, while the creator stays in full control.
 
 ## The problem
 
@@ -15,7 +15,7 @@ Making motion graphics for YouTube, education or marketing is **slow and expensi
 
 ## The solution
 
-Motion Studio works like a **production studio with a memory**:
+Extral Studio works like a **production studio with a memory**:
 
 1. **Write and plan.** Paste a script and storyboard. The AI splits it into shots (scenes), suggests timing and composition, and estimates the cost before anything is spent.
 2. **Reuse first.** For every shot, the studio searches its own **asset library** (planets, backgrounds, particle effects, camera moves, transitions…) and picks what fits the scene and the channel's style.
@@ -48,7 +48,7 @@ Motion Studio works like a **production studio with a memory**:
 
 ## What makes it different
 
-1. **It remembers.** Unlike tools that start from scratch, Motion Studio builds a **private asset library** that grows with every project. That is a real business asset.
+1. **It remembers.** Unlike tools that start from scratch, Extral Studio builds a **private asset library** that grows with every project. That is a real business asset.
 2. **Cheaper over time.** The more you produce, the less new AI generation is needed.
 3. **Control and automation together.** Fully automatic when you want speed, fully manual when you want precision.
 4. **Smart use of AI.** Expensive AI only for creative work; free and local AI for the rest.
@@ -76,8 +76,8 @@ Script + storyboard  →  shot list + cost estimate  →  scenes built from the 
 |---|---|
 | **v0.1 Foundation:** engine, live preview, 4K/Shorts export, pro interface shell | Built (Nov 2026) |
 | **v0.2** Projects, multi-scene timeline, hands-on editing (select, move, rotate, scale, keyframes), voice and music tracks, export with audio, flexible pro workspace | Built (Nov 2026) |
-| **v0.3** Asset library + Asset Review | Next |
-| **v0.4** AI model setup + usage and cost tracking | Planned |
+| **v0.3** Asset library + Asset Review: reusable code assets (3D and 2D), camera moves, rating and approval, Scene panel, camera preview | Built (Nov 2026) |
+| **v0.4** AI model setup + usage and cost tracking | Next |
 | **v0.5** AI asset creation + duplicate check | Planned |
 | **v0.6** Full script-to-video pipeline + themes (**first complete product, MVP**) | Planned |
 | **v0.7–v1.0** AI video review, smarter search, pro export, stable release | Planned |

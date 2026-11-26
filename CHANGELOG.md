@@ -2,6 +2,46 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
+## v0.3.0: Asset library + Asset Review (2026-11-26, tag `v0.3`)
+
+**Added: asset library (code assets)**
+- Library in PostgreSQL (`assets`, `asset_events`) and `studio-data/library/<id>/` (manifest + thumbnail). Built-in assets are seeded on start; thumbnails render automatically.
+- **Assets are code.** New 2D screen layers: text, rectangle, circle, line/arrow (appear, fade in/out, opacity). 3D code objects as before.
+- **Space per layer:** 3D World (moves in perspective) or 2D Screen (locked to the frame, never distorted). Backgrounds can be locked to the camera.
+- **Camera moves as code assets:** dolly, orbit, pan, crane, zoom, shake, each with start/duration/ease and its own params.
+- Asset library panel: thumbnails, search, categories (3D, 2D, Backgrounds, Particles, Camera moves). Clicking an asset shows its params in the Inspector; add it with those values.
+
+**Added: Asset Review (Assets workspace)**
+- Queue / Library / Rejected lists with batch approve/reject.
+- Live preview with parameter sliders; name, description, category, subcategory, tags, rating 1–10, notes.
+- Approve as a new asset, a version or a variant; request changes; reject (reason required). Every decision is stored as training data.
+- "Save to library" on a layer, background or camera move sends a copy to review. The scene copy and the original stay separate.
+
+**Added: editor**
+- **Scene panel:** scenes list (click to open, drag to reorder) and the active scene's layers (drag order, 2D/3D badge, lock, hide), plus Camera, Lighting, Particles and Background rows.
+- **Viewport:** always the scene camera; camera preview (0) and a full-screen preview; with the Camera selected, drag = orbit, Shift+drag = pan, wheel = zoom; a flat 2D gizmo for screen layers.
+- **Inspector:** 3D/2D switch, 2D transform in pixels, camera position/look at/zoom/roll and camera-move params, background lock, library asset page.
+- **Timeline:** Camera row with the camera-move clip (drag to move, drag the edges to trim).
+- **Maximize/restore** any panel (button, double-click the header, Ctrl+Space). The active panel is highlighted and decides which shortcuts apply.
+- **Keyboard shortcuts:** Blender-style groups (global; viewport G/R/S/0/X; timeline J/K/L/I/↑↓) and a full Help → Keyboard shortcuts page.
+- **Export location:** asked once with a folder dialog, saved in the project, changeable in the Export panel or the File menu. A finished export shows its full path.
+- Projects get their own folder structure: `audio/ renders/ reviews/ plan/ scenes/`.
+
+**Added: corrections round (owner's second list)**
+- **New name: Extral Studio.** Logo in the top bar, splash and About; the Extral icon is the browser-tab icon (favicon) and app icon.
+- **Source code tab** next to Inspect. Nothing selected = `project.ts` (imports every scene); a scene = its module (imports the code assets it uses); a layer, camera, background, particles or library asset = how it is used plus the asset's real engine code. The same modules are written to the project's `code/` folder on save.
+- **Demo robot:** a rigged chibi robot made from code (idle, wave, hug, rocket fist, jump, walk, sleep; colours, outline, chest logo). Camera moves are now previewed on it instead of Earth.
+- **Export one scene or a scene range** (Export panel → Range). Scene order, timing and transitions are kept; audio is trimmed and shifted to match. File names get `_scene3` / `_scenes3-6`.
+- Asset preview follows a selection in the Scene panel or viewport (layer, background, particles, camera move).
+- Category **dropdown** in the Asset library and the Asset Review list (All, 3D, 2D, Backgrounds, Particles, Cameras, plus any custom category).
+- **Preview backgrounds:** Asset preview can use the scene's background or a flat colour (colour picker); the viewport has a flat-colour option. Both are remembered and never change the export.
+- **Keyboard shortcuts** open as a glass panel with 2–4 columns depending on the window width (vertical scroll only).
+
+**Changed**
+- The menu bar is now File, Edit, View, Help (the Scene and Timeline menus and the View layout list were duplicates).
+- Gizmo keys are G/R/S (Blender) instead of W/E/R.
+- Older projects open unchanged (missing fields get defaults).
+
 ## v0.2.0: Scene format + manual editor (2026-11-26, tag `v0.2`)
 
 **Added: workspace and look**

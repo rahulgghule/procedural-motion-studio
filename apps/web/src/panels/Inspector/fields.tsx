@@ -15,12 +15,13 @@ export function KeyButton({ state, onClick, title }: { state: "none" | "animated
   );
 }
 
-/** X/Y/Z row. `degrees` shows radians as degrees. */
+/** X/Y/Z row (or a subset via `axes`, e.g. 2D layers use X/Y). `degrees` shows radians as degrees. */
 export function Vec3Row(props: {
-  label: string; value: Vec3; onChange: (v: Vec3) => void; step?: number; degrees?: boolean;
+  label: string; value: Vec3; onChange: (v: Vec3) => void; step?: number; degrees?: boolean; axes?: number[]; precision?: number;
   keyState?: "none" | "animated" | "key"; onKey?: () => void;
 }) {
   const conv = props.degrees ? RAD : 1;
+  const axes = props.axes ?? [0, 1, 2];
   const set = (i: number, n: number) => {
     const v = [...props.value] as Vec3;
     v[i] = n / conv;
@@ -29,11 +30,14 @@ export function Vec3Row(props: {
   return (
     <div className="vec-row">
       <label>{props.label}</label>
-      <div className="vec-inputs">
-        {(["X", "Y", "Z"] as const).map((axis, i) => (
-          <ScrubInput key={axis} prefix={axis} className={`axis-${axis.toLowerCase()}`} value={props.value[i]! * conv}
-            step={props.degrees ? 0.5 : props.step ?? 0.01} precision={props.degrees ? 1 : 2} onChange={(n) => set(i, n)} />
-        ))}
+      <div className="vec-inputs" style={{ gridTemplateColumns: `repeat(${axes.length}, minmax(0, 1fr))` }}>
+        {axes.map((i) => {
+          const axis = (["X", "Y", "Z"] as const)[i]!;
+          return (
+            <ScrubInput key={axis} prefix={axes.length === 1 && props.degrees ? "∠" : axis} className={`axis-${axis.toLowerCase()}`} value={props.value[i]! * conv}
+              step={props.degrees ? 0.5 : props.step ?? 0.01} precision={props.precision ?? (props.degrees ? 1 : 2)} onChange={(n) => set(i, n)} />
+          );
+        })}
       </div>
       {props.onKey ? <KeyButton state={props.keyState ?? "none"} onClick={props.onKey} /> : <span className="key-spacer" />}
     </div>
@@ -56,6 +60,17 @@ export function TextField({ value, onCommit, placeholder }: { value: string; onC
     <input className="input" value={v} placeholder={placeholder} maxLength={80} onChange={(e) => setV(e.target.value)}
       onBlur={() => v.trim() && v !== value && onCommit(v.trim())}
       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setV(value); e.stopPropagation(); }} />
+  );
+}
+
+/** Multi-line text (2D text content): commits on blur or Ctrl+Enter. */
+export function TextArea({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <textarea className="input textarea" value={v} rows={2} maxLength={2000} onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== value && onCommit(v)}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.ctrlKey) (e.target as HTMLTextAreaElement).blur(); if (e.key === "Escape") setV(value); e.stopPropagation(); }} />
   );
 }
 
@@ -82,6 +97,12 @@ export function ParamsEditor({ defs, values, onChange }: { defs: ParamDef[]; val
               </div>
             )}
             {d.type === "boolean" && <Toggle checked={Boolean(v)} onChange={(b) => onChange(d.key, b)} label={d.label} />}
+            {d.type === "text" && <TextArea value={String(v)} onCommit={(t) => onChange(d.key, t)} />}
+            {d.type === "select" && (
+              <select className="input" value={String(v)} onChange={(e) => onChange(d.key, e.target.value)}>
+                {d.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            )}
           </Row>
         );
       })}

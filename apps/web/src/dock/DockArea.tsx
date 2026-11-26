@@ -1,5 +1,5 @@
 import { Fragment, type PointerEvent as ReactPointerEvent } from "react";
-import { canCollapse, countPanels, type LayoutNode, type SplitDir, type SplitNode } from "./layoutTree";
+import { allPanels, canCollapse, countPanels, type LayoutNode, type SplitDir, type SplitNode } from "./layoutTree";
 import { PanelFrame } from "./PanelFrame";
 import type { LayoutApi } from "./useLayout";
 
@@ -8,9 +8,16 @@ const isCollapsed = (n: LayoutNode) => n.kind === "panel" && !!n.collapsed;
 
 /** Renders the whole layout tree with draggable splitters between areas. */
 export function DockArea({ api }: { api: LayoutApi }) {
+  const total = countPanels(api.layout);
+  const max = api.maximized ? allPanels(api.layout).find((p) => p.id === api.maximized && !p.collapsed) : undefined;
   return (
     <div className="dock-root">
-      <NodeView node={api.layout} api={api} total={countPanels(api.layout)} />
+      {max ? (
+        // Maximized: this panel fills the workspace; the layout underneath is kept unchanged.
+        <div className="dock-cell" style={{ flex: 1 }}><PanelFrame panel={max} total={total} api={api} collapsible={false} maximized /></div>
+      ) : (
+        <NodeView node={api.layout} api={api} total={total} />
+      )}
     </div>
   );
 }

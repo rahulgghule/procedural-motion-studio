@@ -4,3 +4,6 @@ export * from "./timeline";
 export * from "./assets";
 export * from "./templates";
 export * from "./schema";
+export * from "./cameraMotion";
+export * from "./normalize";
+export * from "./codegen";

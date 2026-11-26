@@ -1,4 +1,6 @@
-# PROJECT.md: Procedural Motion Studio (master file)
+# PROJECT.md: Extral Studio (master file)
+
+> **Name:** the app is called **Extral Studio** (renamed from "Motion Studio" on 2026-11-26). The repository, package scope `@pms/*` and the database `motion_studio` keep their old names.
 
 > **This is the single source of truth.** Any AI or developer reads this file first and needs nothing else to understand, continue or rebuild the project: no old chats, no full codebase scan.
 > Detailed design (exact colors, every export option, asset metadata fields, agent behavior) lives in [`docs/SPEC.md`](docs/SPEC.md). Open only the section you need.
@@ -56,12 +58,12 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.2.0**: Scene format + manual editor. All 12 items built and tested; the "Done when" test passes (2026-11-26) |
-| **v0.2 state** | ✅ Done. Released: tagged `v0.2`, pushed to GitHub, backed up (2026-11-26) |
-| **Next version** | **v0.3**: Asset library + Asset Review (§14) |
-| **Last stable tag** | `v0.2` (2026-11-26) · earlier: `v0.1` |
+| **Current version** | **v0.3.0**: Asset library + Asset Review, code assets, 2D/3D layers, camera moves as code, Scene panel (2026-11-26) |
+| **v0.3 state** | ✅ Released 2026-11-26 (tag `v0.3`, pushed, backed up) |
+| **Next version** | **v0.4**: Model router + Settings + usage tracking (§14) |
+| **Last stable tag** | `v0.3` (2026-11-26) · earlier: `v0.2`, `v0.1` |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
-| **Last updated** | 2026-11-26 (v0.2 build session) |
+| **Last updated** | 2026-11-26 (v0.3 corrections: Extral Studio, Source code tab, scene-range export) |
 
 ---
 
@@ -200,36 +202,50 @@ Automating Youtube/
 | Timeline math (scene layout, locate time) | `packages/shared/src/scene/timeline.ts` |
 | Built-in asset definitions (params, manifests) | `packages/shared/src/scene/assets.ts` |
 | Scene templates, new project, ids, slugs | `packages/shared/src/scene/templates.ts` |
+| Camera moves (dolly/orbit/pan/crane/zoom/shake) as pure code | `packages/shared/src/scene/cameraMotion.ts` (+ test) |
+| Defaults for older saved projects (space, roll, motion, locked) | `packages/shared/src/scene/normalize.ts` |
 | Server validation of saved projects | `packages/shared/src/scene/schema.ts` |
 | Data-driven scene runtime (setDoc, renderAt, pick, draw) | `packages/engine/src/docRuntime.ts` |
-| Built-in asset implementations | `packages/engine/src/assets/{objects,backgrounds,particles}.ts`, registry `assets/index.ts` |
+| Built-in asset implementations | `packages/engine/src/assets/{objects,backgrounds,particles,screen2d}.ts`, registry `assets/index.ts` |
 | Code-scene runtime + Earth demo (tests) | `packages/engine/src/runtime.ts`, `scenes/earthDemo.ts` (also holds the shared Earth/star shaders) |
 | Seeded RNG, noise shader | `packages/engine/src/rng.ts`, `shaders/noise.ts` |
 | **Project edits** (scenes, objects, transforms, keys, camera, audio) | `apps/web/src/project/ops.ts` (+ `ops.test.ts`) |
 | Undo/redo history (coalescing) | `apps/web/src/project/history.ts` (+ test) |
 | Project store: load/open/create, autosave, unsaved guard, window title, audio import, history restore | `apps/web/src/project/ProjectContext.tsx` |
-| Editor state: time, playback, selection, gizmo mode, actions, keyboard shortcuts | `apps/web/src/editor/EditorContext.tsx` |
+| Editor state: time, playback, selection, gizmo, view mode (edit/camera), active panel, actions, keyboard shortcuts | `apps/web/src/editor/EditorContext.tsx` |
+| Shortcut list (Help → Keyboard shortcuts page) | `apps/web/src/editor/shortcuts.ts`, `apps/web/src/layout/ShortcutsPage.tsx` |
+| Library state, auto thumbnails, preview documents | `apps/web/src/library/{LibraryContext.tsx,previewDoc.ts}` |
+| Scene panel (scenes list + layers, drag reorder, camera/lighting/particles/background rows) | `apps/web/src/panels/Scene/ScenePanel.tsx` |
+| Asset Review (Assets workspace) | `apps/web/src/workspaces/AssetReviewPage.tsx` |
+| Branding (logo, favicon) | `apps/web/public/brand/` (logo files used as provided), `apps/web/public/icons/` (square favicons padded from the icon), `apps/web/src/ui/Icon.tsx` (`BrandLogo`) |
+| Source code tab (project as code modules) | `packages/shared/src/scene/codegen.ts` (generator), `apps/web/src/panels/Code/CodePanel.tsx` (tab + highlighter), `apps/web/src/panels/Code/implSource.ts` (cuts asset implementations out of the engine sources) |
+| Demo robot (camera-move preview subject) | `packages/engine/src/assets/robot.ts`, def in `packages/shared/src/scene/assets.ts` (`robot`), used by `apps/web/src/library/previewDoc.ts` |
+| Per-user UI preferences (preview backgrounds, Inspector tab) | `apps/web/src/ui/prefs.ts` (`usePref`, localStorage, guarded), `apps/web/src/ui/BgControl.tsx` |
+| Category dropdown (library + review) | `apps/web/src/panels/Library/AssetsPanel.tsx` (`CategorySelect`, `categoryOptions`) |
+| Export one scene / a scene range | `packages/shared/src/scene/timeline.ts` (`sceneRangeWindow`, `clipAudioToWindow`), `ExportRequestSchema.scenes`, `apps/server/src/routes/exportJobs.ts`, `apps/web/src/render/main.ts` (`from`/`to`), Export panel Range group |
 | Audio preview playback | `apps/web/src/editor/audioPreview.ts` |
-| Viewport: picking, gizmos (W/E/R), drop assets, right-click | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
-| Timeline: scene clips (reorder, trim), key rows (drag, easing), audio tracks (move, trim, drop import) | `apps/web/src/panels/Timeline/Timeline.tsx` |
-| Inspector (object, scene, camera, lighting, background, particles, history, audio clip, keyframe) | `apps/web/src/panels/Inspector/InspectorPanel.tsx`, `fields.tsx` |
-| Asset library panel (built-ins: search, categories, add, drag) | `apps/web/src/panels/Placeholder/AssetsPanel.tsx` |
+| Viewport: picking (2D first), 3D + 2D gizmos (G/R/S), camera preview (0), full-screen preview, camera drag/zoom, drop assets, right-click | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
+| Timeline: scene clips (reorder, trim), camera-move clips (move, trim), key rows (drag, easing), audio tracks (move, trim, drop import) | `apps/web/src/panels/Timeline/Timeline.tsx` |
+| Inspector (layer 2D/3D, camera pose/lens/movement, lighting, background lock, particles, scene + history, library asset, audio clip, keyframe) | `apps/web/src/panels/Inspector/InspectorPanel.tsx`, `fields.tsx` |
+| Asset library panel (approved library assets: thumbnails, search, categories, add, drag) | `apps/web/src/panels/Library/AssetsPanel.tsx` |
 | Asset preview panel | `apps/web/src/panels/AssetPreview/AssetPreviewPanel.tsx` |
-| Export panel (project output, encoding, range) + job polling | `apps/web/src/panels/ExportPanel/ExportPanel.tsx`, `useExport.ts` |
-| Dock layout (split tree, presets, saved layouts, compact mode) | `apps/web/src/dock/*` (`layoutTree.ts` + tests, `useLayout.ts`, `savedLayouts.ts`, `presets.ts`, `DockArea.tsx`, `PanelFrame.tsx`, `panelRegistry.tsx`) |
-| Menu bar (File/Edit/View/Scene/Timeline/Help) | `apps/web/src/layout/MenuBar.tsx` |
+| Export panel (project output, export location, encoding, range, full output path) + job polling | `apps/web/src/panels/ExportPanel/ExportPanel.tsx`, `useExport.ts` |
+| Dock layout (split tree, presets, saved layouts, compact mode, maximize) | `apps/web/src/dock/*` (`layoutTree.ts` + tests, `useLayout.ts`, `savedLayouts.ts`, `presets.ts`, `DockArea.tsx`, `PanelFrame.tsx`, `panelRegistry.tsx`) |
+| Menu bar (File/Edit/View/Help) | `apps/web/src/layout/MenuBar.tsx` |
 | Project menu (switch, new, rename) | `apps/web/src/layout/ProjectMenu.tsx` |
 | Top bar, Layouts menu, status bar (save state), splash | `apps/web/src/layout/{TopBar,LayoutMenu,StatusBar,Splash}.tsx` |
 | Toasts, dialogs (prompt/confirm/info), right-click menus, menu items | `apps/web/src/ui/{Toast,Dialog,ContextMenu,MenuList,Popover}.tsx` |
 | Drag-to-change number field, segmented control, theme switch | `apps/web/src/ui/{ScrubInput,Segmented}.tsx`, `ui/theme.ts` |
-| Design tokens, base styles, editor component styles | `apps/web/src/styles/{tokens,app,editor}.css` |
+| Design tokens, base styles, editor component styles | `apps/web/src/styles/{tokens,app,editor,v03}.css` |
 | Headless render page (project or code scene; `view=1` live) | `apps/web/render.html`, `apps/web/src/render/main.ts` |
 | API client | `apps/web/src/api/client.ts` |
 | Server entry, config, env | `apps/server/src/index.ts`, `config.ts`, `.env.example` |
 | Project storage on disk + DB mirror + history snapshots | `apps/server/src/projects/store.ts` |
 | Audio upload (validation, ffprobe, peaks) | `apps/server/src/projects/audio.ts` |
 | Project API routes | `apps/server/src/routes/projects.ts` |
-| Export jobs (project or code scene), open folder | `apps/server/src/routes/exportJobs.ts` |
+| Export jobs (project or code scene, export location), open folder, folder picker route | `apps/server/src/routes/exportJobs.ts` |
+| Windows folder picker, export folder check | `apps/server/src/system/folderPicker.ts` |
+| Asset library: DB store, built-in seeding, review, thumbnails, manifests | `apps/server/src/library/store.ts`, `routes/library.ts`, `db/migrations/002_assets.sql` |
 | Audio mix filter graph | `packages/rendering/src/audioMix.ts` (+ test) |
 | Browser capture, FFmpeg pipe, export orchestration | `packages/rendering/src/{browser,ffmpeg,exportVideo}.ts` |
 | Health checks, DB pool + migrations, determinism test | `apps/server/src/system/probe.ts`, `db/`, `scripts/determinism.ts` |
@@ -239,18 +255,21 @@ Automating Youtube/
 
 ## 8. Frontend (how it works)
 
-- **Providers:** `App.tsx` wraps Toast → Dialog → ContextMenu → `ProjectProvider` → `EditorProvider` → `Shell` (TopBar, DockArea, StatusBar).
+- **Providers:** `App.tsx` wraps Toast → Dialog → ContextMenu → `ProjectProvider` → `LibraryProvider` → `EditorProvider` → `Shell` (TopBar, DockArea or AssetReviewPage, StatusBar, ShortcutsPage). Shell handles Ctrl+Space (maximize the active panel).
 - **Project store** (`ProjectContext`):
   - On start it opens the last project (localStorage `pms.lastProject`), else the newest, else creates "My first project".
   - `apply(op, key)` goes through the undo reducer. **Autosave** runs 1.5 s after the last edit.
   - A `beforeunload` guard warns about unsaved changes; the window title shows `● Name` while dirty.
 - **Editor state** (`EditorContext`):
   - Global `time` with real-time playback (stops at the end). `locate()` gives `currentScene` and `localTime`.
-  - `selection`: none | scene | object | camera | audio | key. `gizmo`: translate / rotate / scale.
+  - `selection`: none | scene | object | camera | layer (lighting/background/particles) | asset (library) | audio | key. `gizmo`: translate / rotate / scale.
+  - `viewMode`: edit | camera (preview, no helpers). `activePanel` (set on pointer-down in a panel) decides which shortcut group is live.
   - `exportOpts`, `previewAsset`, and **`actions`** (add/duplicate/delete scene, add asset, delete/duplicate selection, import audio, new project, export, shortcuts). Menus, shortcuts and right-click menus all use these actions.
 - **Viewport:**
   - One `createDocRuntime` per viewport; `setDoc` on every edit.
-  - **Click** picks an object (raycast); `TransformControls` attaches to the selected object.
+  - **Always the scene camera.** Two passes: 3D world, then 2D screen layers (orthographic overlay, 1080-px-tall units).
+  - **Click** picks a layer (2D first). A 3D `TransformControls` (scene camera) or a flat 2D one (overlay camera; X/Y move and scale, Z rotate) attaches.
+  - Camera selected: drag = orbit around Look at, Shift+drag = pan, wheel = FOV. This edits the base pose (auto-keys if animated).
   - On `objectChange` it calls `setTransform` (auto-key if the property is animated). The gizmo's `change` event only calls `draw()` (re-evaluating there would reset the drag).
   - Accepts dragged assets (`application/x-pms-asset`).
 - **Inspector:** fields use `ScrubInput` (drag left/right, click to type) and ◆ key buttons (add or remove a key at the playhead). Rotation is shown in degrees and stored in radians.
@@ -258,8 +277,9 @@ Automating Youtube/
   - Pixels per second are fit to width (adaptive ruler).
   - Drags are window-level and snap to frames; the scale is frozen during a drag.
   - Rows: Scenes, key rows (selected object's position/rotation/scale, or the camera when a scene is selected), Voice, Music.
-- **Shortcuts:** see `SHORTCUTS` in `EditorContext.tsx` (Space, J/K/L, ←/→, Home/End, W/E/R, Esc, Del, Ctrl+D/Z/Y/S/E, F11).
-- **Dock layout:** SPEC §9.8 (split tree, ≤6 panels, saved layouts, compact mode). Panel types: Viewport, Timeline, Export, Asset library, Asset preview, Inspector, AI chat.
+- **Shortcuts:** Blender-style, in three groups (global, viewport, timeline). Listed in `editor/shortcuts.ts`, handled in `EditorContext.tsx`; Help → Keyboard shortcuts shows the full page.
+- **Dock layout:** SPEC §9.8 (split tree, ≤6 panels, saved layouts, compact mode, maximize/restore). Panel types: Viewport, Scene, Timeline, Inspector, Asset library, Asset preview, Export, AI chat.
+- **Library:** `LibraryProvider` loads `/api/library` (every 30 s), renders missing thumbnails off-screen (320×200 PNG → `PUT …/thumbnail`), and creates review items ("Save to library").
 - **Styling:** CSS variables only (`tokens.css`); dark/light via `<html data-theme>` (View menu, localStorage `pms.theme`).
 
 ## 9. Backend (how it works)
@@ -280,7 +300,9 @@ Automating Youtube/
 - **Export API:**
   - `POST /api/export` with `{projectId, …output, encoder, quality}` (whole timeline + audio), or `{sceneId, duration, seed, …}` (code scene, used by tests).
   - Jobs run one at a time and are kept in memory; poll with `GET /api/export/:id`.
-  - `POST /api/open-folder` only allows paths inside `renders/`.
+  - Output folder = the project's `output.exportDir` (absolute, created if missing), else `projects/<id>/renders/`. The editor asks once (`POST /api/system/pick-folder` opens a Windows folder dialog) and saves it in the project.
+  - `POST /api/open-folder` only allows paths inside `renders/` or files this server exported.
+- **Library API** (`routes/library.ts`): `GET /api/library` (filters status/q/category), `GET/PATCH /api/library/:id`, `POST /api/library` (new item → review), `POST /api/library/:id/review` (approve as new/version/variant, request changes, reject with a required reason), `POST /api/library/batch-review`, `GET/PUT /api/library/:id/thumbnail`. Every change is logged in `asset_events` (training data). Built-ins are seeded on start.
 - **DB:** the pool exists only if `DATABASE_URL` is set; migrations run on start. `store.ts` mirrors each project in the `projects` table (best effort: the folder is the source of truth).
 
 ## 10. Engine and rendering
@@ -289,10 +311,13 @@ Automating Youtube/
   - Built from a `SceneDoc`. Background, particles and objects come from `ASSET_IMPL`.
   - `setDoc` reconciles: `setParams` updates in place when possible, otherwise the asset is rebuilt. A seed change rebuilds everything.
   - Each object gets RNG `createRng(seed).fork("obj:"+id)`, so adding an object never changes another one.
-  - `renderAt(t)`: lighting (sun from azimuth/elevation), camera (keys for position/target), each object's transform from base or keys (`sampleVec3`), then `asset.update(t, env)`.
+  - `renderAt(t)`: lighting; camera pose (base or keys) → `applyCameraMotion` (the code camera move) → look at → roll; a locked background follows the camera; each layer's transform from base or keys (`sampleVec3`), then `asset.update(t, env)`.
+  - **Space per layer:** `world` layers live in the 3D scene. `screen` layers live in `overlay` (orthographic camera at z=1000, near 1, far 2000; x/y in px, rotation z, scale x/y) and are drawn on top, ordered by layer index.
 - **Asset contract** (`assets/types.ts`): `factory(ctx, params) → { root, update(t, env), setParams?(p): boolean, dispose() }`. `env.pxScale = height/1080` keeps point sizes equal at 4K.
 - **Built-in assets:**
-  - Objects: earth, planet, sphere, box, torus, ring.
+  - 3D objects: earth, planet, sphere, box, torus, ring.
+  - 2D screen layers (`screen2d.ts`, canvas textures, Inter font): text, rect, circle, line/arrow, with appear/fade in/fade out/opacity.
+  - Camera moves (pure code in `shared/scene/cameraMotion.ts`): dolly, orbit, pan, crane, zoom, shake.
   - Backgrounds: starfield, nebula, solid.
   - Particles: dust.
   - Metadata and parameters live in `shared/scene/assets.ts`.
@@ -324,25 +349,33 @@ Automating Youtube/
 ### 11.2 Project folder (`studio-data/projects/<id>/`)
 
 ```
-project.json                 ProjectDoc: name, output {resolution, aspect, fps}, scenes [ids in order], audio [AudioClip]
+project.json                 ProjectDoc: name, output {resolution, aspect, fps, exportDir?}, scenes [ids in order], audio [AudioClip]
 audio/<file>                 imported audio (safe unique names)
+renders/  reviews/  plan/    default export folder; reserved for Video Review (v0.7) and the pipeline plan (v0.6)
 scenes/<sceneId>/
   scene.json                 { version, id, name, duration, seed, parts[] }
-  background.json            { asset, params }
-  camera.json                { position, target, fov, tracks {position?, target?} }
+  background.json            { asset, params, locked (follows the camera), library? }
+  camera.json                { position, target, fov, roll, tracks {position?, target?}, motion: { asset, params {start, duration, ease, …}, library? } | null }
   lighting.json              { sunAzimuth, sunElevation, sunIntensity, ambient, color }
   particles.json             { enabled, asset, params }
-  objects.json               { objects: [{ id, name, asset, params, transform {position, rotation(rad), scale},
-                               tracks {position?, rotation?, scale?: Key[]}, locked, visible }] }
+  objects.json               { objects: [{ id, name, asset, params, space world|screen, transform {position, rotation(rad), scale},
+                               tracks {position?, rotation?, scale?: Key[]}, locked, visible, library? {id, version} }] }
   assets/<assetId>/manifest.json   copy of the asset manifest when first used (copy-on-use record)
+  assets/lib-<id>@<version>/manifest.json   copy of the library item's manifest (preset + metadata) this scene uses
   history/<timestamp>.json   full scene snapshot each time the scene changes on save (last 30)
   index.html                 loader: opens the scene in render.html?…&view=1 (app must be running)
+code/project.ts              the project as code: entry module that imports every scene module (generated on save, read-only)
+code/scenes/NN-name.ts       one module per scene: imports the code assets it uses (same text as the Source code tab)
 ```
+
+- **Source code view:** `project.ts` → `scenes/NN-name.ts` → `@extral/assets/<id>` components (Earth, Text, Dolly, …). Generated from the scene files by `codegen.ts`; the scene files stay the source of truth. Only changed params are written. The Source code tab also shows the real engine implementation of the selected asset.
 
 - **Keyframe:** `{ t (scene-local s), v [x,y,z], ease: linear|easeIn|easeOut|easeInOut|step }`. The ease shapes the segment to the next key.
 - **AudioClip:** `{ id, name, file "audio/…", track voice|music, start, offset (trim-in), duration, sourceDuration, volume 0–2, fadeIn, fadeOut, peaks[≤2000] }`.
 - **In memory:** `ProjectState = { project: ProjectDoc, scenes: Record<id, SceneDoc> }`. Validation: `ProjectStateSchema` (`shared/scene/schema.ts`).
 - **DB tables** (`db/migrations/001_init.sql`): `users`, `workspaces`, `projects(workspace_id, name, data_path, …)`, `schema_migrations`. Seeded with Owner / Main.
+- **Library** (`002_assets.sql`): `assets(id, name, description, category, subcategory, tags[], base, params jsonb, version, parent_id, source builtin|user|promoted|ai, status review|approved|rejected, rating 1–10, review_notes, rejection_reason, thumbnail, timestamps)` and `asset_events(asset_id, action, data jsonb, created_at)` (training data). Files: `studio-data/library/<id>/{manifest.json, thumbnail.png}`.
+- **A library item = a preset of a built-in code asset** (`base` + `params` + metadata). Editing a scene's copy never changes the library item; "Save to library" sends a new item to review. Custom code modules arrive with AI generation (v0.5).
 
 ---
 
@@ -354,7 +387,7 @@ Run these from `procedural-motion-studio/`.
 |---|---|
 | Install | `pnpm install` |
 | Run (dev) | `pnpm dev` → UI http://localhost:5173 , API http://localhost:4310 |
-| Launch like an app | desktop shortcut **Motion Studio** (`scripts/start-studio.ps1`) |
+| Launch like an app | desktop shortcut **Extral Studio** (`scripts/start-studio.ps1`) |
 | Typecheck all | `pnpm typecheck` |
 | Unit tests (shared, engine, rendering, web) | `pnpm test` |
 | Determinism test (needs `pnpm dev` running) | `pnpm test:determinism` |
@@ -420,15 +453,23 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 
 **Done when:** you build 3 scenes by hand, edit objects with gizmos and keyframes, play them together with music, save, reopen, and export. ✅ Verified 2026-11-26 by a scripted run: 3 scenes; sphere keyed at 0 s and 2 s; Earth moved with the gizmo; voice clip imported; undo/redo; autosave; reload; 19 s 1080p export with AAC audio (570 frames).
 
-### v0.3: Asset library + Asset Review ⬜
-- [ ] Asset metadata schema (SPEC §7.2) in PostgreSQL; asset module = code + `manifest.json` + thumbnail + preview + docs (folders in `studio-data/library/`)
-- [ ] Library browser: rendered thumbnails, zoom, hover preview, search, filters, folders; drag and drop into scenes (copy-on-use into the scene's `assets/`)
-- [ ] Manual import (GLB, SVG, textures, fonts); automatic thumbnail and preview rendering
-- [ ] Asset Review: play, try parameters, edit metadata, rate 1–10, approve/reject with reason, batch actions
-- [ ] Versions and variants; promote an edited scene copy to review; review decisions stored as training data
-- [ ] Assets workspace tab (full-screen library + Review queue)
+### v0.3: Asset library + Asset Review ✅ (tag `v0.3`, 2026-11-26)
+- [x] Asset metadata in PostgreSQL (`assets`, `asset_events`); `studio-data/library/<id>/` with `manifest.json` + `thumbnail.png`; built-ins seeded
+- [x] Library browser: rendered thumbnails, search, category chips (3D, 2D, Backgrounds, Particles, Camera moves); click = inspect params; double-click, + or drag = add (copy-on-use manifests)
+- [x] Asset Review (Assets workspace): queue / library / rejected, live preview + parameter sliders, metadata, rating 1–10, notes, approve as new/version/variant, request changes, reject with a reason, batch approve/reject, thumbnail re-render
+- [x] Versions and variants; promote a scene copy ("Save to library" on a layer, background or camera move); every decision logged as training data
+- [x] **Assets are code:** 2D screen layers (text, rect, circle, line/arrow) and code 3D objects; **space per layer** (3D World / 2D Screen, never distorted by the camera); background lock to camera
+- [x] **Camera moves are code assets** with params (dolly, orbit, pan, crane, zoom, shake), shown as a clip on the timeline's Camera row (drag/trim changes the params) and edited in the Inspector
+- [x] Viewport always uses the scene camera: edit mode and camera preview (0), full-screen preview, camera select + drag orbit/pan/wheel zoom, position/look-at/FOV/roll
+- [x] Scene panel: scenes list (click, drag to reorder) + layers of the active scene (drag order, 2D/3D badge, lock/eye) + Camera/Lighting/Particles/Background rows
+- [x] Maximize/restore any panel (button, header double-click, Ctrl+Space); the active panel drives shortcuts
+- [x] Export location: asked once (folder dialog), saved in the project, changeable; the real output path is shown
+- [x] Projects in their own folders (`audio/ renders/ reviews/ plan/ scenes/`)
+- [x] Blender-style shortcuts in groups + Help → Keyboard shortcuts page; removed the duplicate Scene/Timeline menus and View layout presets
+- [x] Corrections (owner's second list): Extral Studio name + logo + favicon; glass shortcuts panel in 2–4 responsive columns; **Source code tab** next to Inspect (project / scene / layer / camera / library asset as code + the asset's engine code); Scene-panel selection shows in Asset preview; category dropdowns in the library and Asset Review; preview backgrounds (scene or flat colour picker; viewport flat colour, remembered); **demo robot** for camera-move previews; **export the whole video, one scene or a scene range**
+- [ ] Moved to later: manual import of GLB/SVG/fonts (owner decided assets are code, not meshes), similarity check (v0.5 with AI assets), hover preview and zoom in the library
 
-**Done when:** you import, review, rate and approve assets and use them in scenes. Editing a scene copy never changes the original.
+**Done when:** you review, rate and approve assets and use them in scenes; editing a scene copy never changes the original. ✅ Verified 2026-11-26: built-ins seeded with thumbnails; a promoted asset approved with a rating; a rejection without a reason refused (400), with a reason accepted; 2D text added, moved with the 2D gizmo, rendered over a dollying Earth; camera orbit by drag; camera preview, maximize and the shortcuts page; a 720p NVENC export written to a chosen export folder with the 2D text in the frame.
 
 ### v0.4: Model router + Settings + usage tracking ⬜
 - [ ] Settings → Models tab (SPEC §9.5) in Simple mode; model registry (offline + API), test connection, benchmark
@@ -480,6 +521,16 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 | 2026-11-26 | All edits are pure `immer` ops + an undo reducer; ids are generated outside the reducer (StrictMode-safe) |
 | 2026-11-26 | Autosave on (1.5 s debounce); the server validates every save with zod and keeps 30 history snapshots per scene |
 | 2026-11-26 | Export reads the project from disk (it saves first), so what is exported = what is saved |
+| 2026-11-26 | **Assets are code** (three.js / canvas), not imported meshes. A library item = base code asset + params + metadata |
+| 2026-11-26 | Each layer has a space: 3D World or 2D Screen (screen layers are locked to the frame). Text and backgrounds default to screen/locked |
+| 2026-11-26 | Camera moves are code assets with params; the timeline and Inspector edit those params (AI chat will too) |
+| 2026-11-26 | The viewport always shows the scene camera (edit mode vs camera preview); no separate editor camera |
+| 2026-11-26 | Export location is one project setting, asked once, changeable |
+| 2026-11-26 | App renamed **Extral Studio**; the owner's logo files are used unchanged (favicon padded to a square, not cropped or stretched) |
+| 2026-11-26 | The project is shown as a tree of TypeScript modules (project → scenes → code assets), generated from the scene files and written to `code/` on save. Read-only for now; editing code by prompt comes with the agents (v0.5) |
+| 2026-11-26 | Camera moves are previewed on the demo robot (code model from the owner's demo), not on Earth |
+| 2026-11-26 | Preview backgrounds (Asset preview: scene or flat colour; viewport: flat colour) are display-only per-user preferences and never change the export |
+| 2026-11-26 | Export ranges render a window of the same timeline (scene order, timing and transitions unchanged); audio is re-timed to the window |
 
 ## 16. Known issues
 
@@ -487,10 +538,13 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 - **Export speed:** frames travel as base64 PNG (1080p ≈ 16 fps, 4K ≈ 6 fps). A faster raw-pixel path is possible later (v0.9).
 - **Export jobs** are kept in memory (lost when the server restarts). They move to the DB with the render queue (v0.6).
 - **Layouts and the theme** are saved per browser (localStorage), not per project yet.
-- **Gizmo editing** uses the scene's own camera view. There's no free editor camera or orbit navigation yet, and no box/multi-select.
+- **Gizmo editing** uses the scene camera (by design). No box/multi-select yet.
+- **2D layers that are fully faded** at the playhead can't be clicked in the viewport; select them in the Scene panel.
 - **Timeline:** always fit-to-width (no zoom/scroll yet; planned v0.9). Key rows show only the selected object or camera.
 - **Undo history** lives in memory (lost on reload); saved scene history snapshots remain.
-- **Built-in assets only:** library and AI assets come in v0.3/v0.5. Asset cards use icons, not rendered thumbnails.
+- **Library items are presets** of built-in code assets. New code modules (and the similarity check) come with AI asset generation in v0.5. There's no asset delete yet (reject instead).
+- **Source code tab** is read-only and generated; `@extral/studio` / `@extral/assets` are names used in the code view, not published packages yet.
+- **Desktop shortcut** keeps its old name "Motion Studio" until `scripts/create-desktop-shortcut.ps1` is run again (it now creates "Extral Studio").
 - **Compact panel mode** unmounts panel content while too small (a Viewport rebuilds its preview when enlarged).
 - **Audio preview** (Web Audio) and export (FFmpeg) use the same clip settings but can differ slightly in fade curve shape.
 
@@ -508,3 +562,18 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Tested: typecheck, 47 unit tests, determinism, scripted end-to-end run (§14 v0.2 "Done when")
   - Released: commit, tag `v0.2`, push to GitHub, `pnpm backup`
   - **Next:** v0.3 (Asset library + Asset Review)
+- **2026-11-26 (v0.3):**
+  - Library in PostgreSQL + `studio-data/library`, built-in seeding, review API with training-data events, thumbnails rendered in the browser
+  - Code assets: 2D screen layers (text, shapes, line/arrow), space per layer, background lock, camera moves as code with timeline clips
+  - Scene panel, Inspector rewrite, viewport camera preview / full screen / camera navigation / 2D gizmo, maximize, Blender-style shortcut groups + page, export location
+  - Fixed: the 2D gizmo couldn't be grabbed (the overlay camera sat inside the handle shapes; moved it to z=1000)
+  - Tested: typecheck, 55 unit tests, browser end-to-end run (§14 v0.3 "Done when"); test data removed afterwards
+  - **Next:** owner's OK → commit, tag `v0.3`, push, backup; then v0.4
+- **2026-11-26 (v0.3 corrections):**
+  - Renamed to Extral Studio (top bar, splash, About, tab title, manifest, favicons, server/scripts text)
+  - Source code tab + `codegen.ts` (project → scene modules → code assets), written to `code/` on save; asset implementations shown from the engine sources
+  - Demo robot code asset (from the owner's demo model) as the camera-move preview subject; camera thumbnails re-rendered
+  - Category dropdowns; Asset preview follows Scene-panel/viewport selection; preview and viewport background choice (saved per user)
+  - Glass shortcuts panel with 2–4 columns; export of one scene or a range (audio re-timed)
+  - Fixed: a lost backslash in the implementation extractor (helpers were missing from the code view)
+  - Tested: typecheck, 60 unit tests; browser: robot preview, code tab for none/scene/layer/asset, flat backgrounds, shortcuts columns, a scenes 2–3 export (35 frames = 3.5 s at 10 fps, checked with ffprobe)

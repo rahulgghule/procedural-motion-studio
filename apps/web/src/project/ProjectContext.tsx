@@ -143,7 +143,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", onBefore);
   }, []);
   useEffect(() => {
-    document.title = h.present ? `${dirty ? "● " : ""}${h.present.project.name} — Motion Studio` : "Motion Studio";
+    document.title = h.present ? `${dirty ? "● " : ""}${h.present.project.name} — Extral Studio` : "Extral Studio";
   }, [dirty, h.present]);
 
   const apply = useCallback((fn: (s: ProjectState) => ProjectState, key?: string) => dispatch({ type: "apply", fn, key, now: Date.now() }), []);

@@ -5,6 +5,9 @@ import { DockArea } from "./dock/DockArea";
 import { countPanels } from "./dock/layoutTree";
 import { useLayout } from "./dock/useLayout";
 import { EditorProvider, useEditor } from "./editor/EditorContext";
+import { LibraryProvider, useLibrary } from "./library/LibraryContext";
+import { ShortcutsPage } from "./layout/ShortcutsPage";
+import { AssetReviewPage } from "./workspaces/AssetReviewPage";
 import { Splash } from "./layout/Splash";
 import { StatusBar } from "./layout/StatusBar";
 import { TopBar, WORKSPACES, type WorkspaceId } from "./layout/TopBar";
@@ -59,9 +62,11 @@ export function App() {
         <ContextMenuProvider>
           <Splash health={health} visible={splash} error={healthError} />
           <ProjectProvider>
-            <EditorProvider health={health}>
-              <Shell health={health} />
-            </EditorProvider>
+            <LibraryProvider>
+              <EditorProvider health={health}>
+                <Shell health={health} />
+              </EditorProvider>
+            </LibraryProvider>
           </ProjectProvider>
         </ContextMenuProvider>
       </DialogProvider>
@@ -79,12 +84,30 @@ function Shell({ health }: { health?: HealthStatus }) {
   const jobText = ed.exp.busy ? `Exporting… ${pct}%` : job?.status === "done" ? "Export finished" : job?.status === "error" ? "Export failed" : "Ready";
   const saveText = store.saving ? "Saving…" : store.dirty ? "Unsaved changes" : store.state ? "All changes saved" : "";
   const ws = WORKSPACES.find((w) => w.id === workspace);
+  const library = useLibrary();
+  const reviewCount = library.assets.filter((a) => a.status === "review").length;
+  const activeId = ed.activePanel?.id;
+  const toggleMax = layout.toggleMaximize;
+
+  // Ctrl+Space: maximize / restore the active panel (Blender style).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== "Space" || workspace !== "edit") return;
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      if (activeId) toggleMax(activeId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeId, toggleMax, workspace]);
 
   return (
     <div className="app">
-      <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout}
+      <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout} reviewCount={reviewCount}
         onExport={() => { setWorkspace("edit"); void ed.actions.exportVideo(); }} exportBusy={ed.exp.busy} exportPct={pct} />
-      {workspace === "edit" ? <DockArea api={layout} /> : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
+      {workspace === "edit" ? <DockArea api={layout} /> : workspace === "assets" ? <AssetReviewPage /> : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
+      {ed.shortcutsOpen && <ShortcutsPage onClose={() => ed.setShortcutsOpen(false)} />}
       <StatusBar health={health} jobText={jobText} saveText={saveText} dirty={store.dirty}
         panels={workspace === "edit" ? countPanels(layout.layout) : undefined} />
     </div>

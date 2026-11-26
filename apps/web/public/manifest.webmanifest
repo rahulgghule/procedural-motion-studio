@@ -1,7 +1,7 @@
 {
-  "name": "Motion Studio",
-  "short_name": "Motion Studio",
-  "description": "Procedural motion graphics studio",
+  "name": "Extral Studio",
+  "short_name": "Extral Studio",
+  "description": "Extral Studio: procedural motion graphics",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#141518",

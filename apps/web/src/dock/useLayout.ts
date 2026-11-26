@@ -6,8 +6,8 @@ import {
 import { DEFAULT_PRESET, LAYOUT_PRESETS } from "./presets";
 import { addSaved, loadSaved, removeSaved, storeSaved, type SavedLayout } from "./savedLayouts";
 
-/** v2: the default became the six-panel "Studio" layout. */
-const KEY = "pms.layout.edit.v2";
+/** v3: the Studio default gained the Scene (layers) panel. */
+const KEY = "pms.layout.edit.v3";
 const buildDefault = () => LAYOUT_PRESETS[DEFAULT_PRESET]!.build();
 
 function load(): LayoutNode {
@@ -23,8 +23,11 @@ function load(): LayoutNode {
 
 /** Layout state for the Edit workspace, remembered per browser, plus named saved layouts. */
 export function useLayout() {
-  const [layout, setLayout] = useState<LayoutNode>(load);
+  const [layout, setLayoutRaw] = useState<LayoutNode>(load);
   const [saved, setSaved] = useState<SavedLayout[]>(loadSaved);
+  /** Panel shown alone (maximized), or null. Any structural layout change restores the normal view. */
+  const [maximized, setMaximized] = useState<string | null>(null);
+  const setLayout: typeof setLayoutRaw = (v) => { setMaximized(null); setLayoutRaw(v); };
 
   useEffect(() => {
     try {
@@ -38,11 +41,13 @@ export function useLayout() {
   return {
     layout,
     saved,
+    maximized,
+    toggleMaximize: useCallback((id: string) => setMaximized((m) => (m === id ? null : id)), []),
     split: useCallback((id: string, dir: SplitDir) => setLayout((l) => splitPanel(l, id, dir)), []),
     close: useCallback((id: string) => setLayout((l) => closePanel(l, id)), []),
-    setType: useCallback((id: string, t: PanelType) => setLayout((l) => setPanelType(l, id, t)), []),
+    setType: useCallback((id: string, t: PanelType) => setLayoutRaw((l) => setPanelType(l, id, t)), []),
     toggleCollapse: useCallback((id: string) => setLayout((l) => toggleCollapse(l, id)), []),
-    resize: useCallback((splitId: string, i: number, a: number) => setLayout((l) => resizePair(l, splitId, i, a)), []),
+    resize: useCallback((splitId: string, i: number, a: number) => setLayoutRaw((l) => resizePair(l, splitId, i, a)), []),
     applyPreset: useCallback((key: string) => {
       const p = LAYOUT_PRESETS[key];
       if (p) setLayout(p.build());

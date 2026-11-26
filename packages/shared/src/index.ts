@@ -3,7 +3,7 @@ import { z } from "zod";
 export * from "./scene";
 
 /** Single source of the app version. Keep in sync with PROJECT.md "Current status". */
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 
 export const ASPECTS = ["16:9", "9:16", "1:1"] as const;
 export type Aspect = (typeof ASPECTS)[number];
@@ -44,10 +44,13 @@ export const ExportRequestSchema = z
     seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
     encoder: z.enum(ENCODERS),
     quality: z.enum(QUALITY_PRESETS),
+    /** Project exports only: scenes from..to (0-based, inclusive). Omitted = the whole video. */
+    scenes: z.object({ from: z.number().int().min(0).max(999), to: z.number().int().min(0).max(999) }).optional(),
   })
   .refine((r) => (r.projectId ? !r.sceneId : !!r.sceneId && r.duration !== undefined), {
     message: "Give either projectId, or sceneId with duration",
-  });
+  })
+  .refine((r) => !r.scenes || !!r.projectId, { message: "A scene range needs a projectId" });
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
 export type ExportJobStatus = "queued" | "rendering" | "encoding" | "done" | "error";

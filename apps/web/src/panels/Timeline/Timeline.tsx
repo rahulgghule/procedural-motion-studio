@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Camera, Clapperboard, Diamond, Mic, Music, Plus, Upload } from "lucide-react";
-import { EASES, SCENE_TEMPLATES, type AudioClip, type AudioTrack, type Key, type Vec3 } from "@pms/shared";
+import { Camera, Clapperboard, Diamond, Mic, Music, Plus, Upload, Video } from "lucide-react";
+import { EASES, SCENE_TEMPLATES, getAssetDef, type Params, type AudioClip, type AudioTrack, type Key, type Vec3 } from "@pms/shared";
 import { useEditor } from "../../editor/EditorContext";
 import { timecode } from "../../lib/timecode";
 import {
-  deleteClip, moveKey, moveScene, setKeyEase, setSceneDuration, trimClipEnd, trimClipStart, updateClip, type KeyOwner,
+  deleteClip, moveKey, moveScene, setCameraMotion, setKeyEase, setMotionParams, setSceneDuration, trimClipEnd, trimClipStart, updateClip, type KeyOwner,
 } from "../../project/ops";
 import { useProject } from "../../project/ProjectContext";
 import { useContextMenu } from "../../ui/ContextMenu";
@@ -132,6 +132,7 @@ export function Timeline() {
         <div className="tl-heads">
           <div className="tl-head ruler" />
           {sceneHead("Scenes", <Clapperboard size={13} strokeWidth={1.75} />, undefined, "scenes")}
+          {sceneHead("Camera move", <Video size={13} strokeWidth={1.75} />, undefined, "camera", "cam-row")}
           {rows.map((r) => sceneHead(r.label, r.owner.kind === "camera" ? <Camera size={12} /> : <Diamond size={11} />, undefined, "keys", r.id))}
           {sceneHead("Voice", <Mic size={13} strokeWidth={1.75} />, undefined, "audio voice")}
           {sceneHead("Music", <Music size={13} strokeWidth={1.75} />, undefined, "audio music")}
@@ -197,6 +198,47 @@ export function Timeline() {
             {dropIndex !== null && (
               <div className="tl-drop" style={{ left: x(ed.layout[dropIndex]?.start ?? ed.total) }} />
             )}
+          </div>
+
+          {/* Camera movement clips (code asset params start/duration) */}
+          <div className="tl-track camera" onPointerDown={scrub}>
+            {ed.layout.map((slot) => {
+              const sc = s.scenes[slot.id]!;
+              const m = sc.camera.motion;
+              const camSel = sel.kind === "camera" && sel.sceneId === slot.id;
+              const selectCam = () => { ed.select({ kind: "camera", sceneId: slot.id }); if (ed.time < slot.start || ed.time >= slot.end) ed.seek(slot.start); };
+              const lane = (
+                <div key={`lane-${slot.id}`} className={`tl-cam-lane ${camSel ? "selected" : ""}`} style={{ left: x(slot.start), width: Math.max(4, x(slot.duration) - 2) }}
+                  title={`${sc.name}: click to select the camera`} onPointerDown={(e) => { e.stopPropagation(); selectCam(); }}
+                  onContextMenu={(e) => { selectCam(); openMenu(e, [{ label: m ? "Remove camera move" : "No camera move (add one in the Inspector)", disabled: !m, danger: !!m, onClick: () => store.apply((st) => setCameraMotion(st, slot.id, null)) }]); }} />
+              );
+              if (!m) return lane;
+              const start = Number(m.params.start ?? 0);
+              const dur = Number(m.params.duration ?? sc.duration);
+              const visible = Math.max(0.05, Math.min(dur, sc.duration - start));
+              const name = getAssetDef(m.asset)?.name ?? m.asset;
+              const drag = (e: React.PointerEvent, mode: "move" | "left" | "right") => {
+                e.stopPropagation();
+                const frozen = pps;
+                const s0 = start, d0 = dur;
+                startDrag(e, (dx) => {
+                  const dt = snap(dx / frozen);
+                  const patch: Params = mode === "move" ? { start: Math.max(0, Math.min(sc.duration - 0.1, s0 + dt)) }
+                    : mode === "left" ? (() => { const ns = Math.max(0, Math.min(s0 + d0 - 0.1, s0 + dt)); return { start: ns, duration: d0 - (ns - s0) }; })()
+                    : { duration: Math.max(0.1, d0 + dt) };
+                  store.apply((st) => setMotionParams(st, slot.id, patch), `mclip:${slot.id}:${mode}`);
+                }, (moved) => { if (!moved) selectCam(); });
+              };
+              return [lane, (
+                <div key={`mo-${slot.id}`} className={`tl-clip motion ${camSel ? "selected" : ""}`} style={{ left: x(slot.start + start), width: Math.max(6, x(visible) - 2) }}
+                  title={`${name} · starts ${start.toFixed(2)} s · ${dur.toFixed(2)} s · drag to move, drag edges to trim`}
+                  onPointerDown={(e) => drag(e, "move")}>
+                  <span className="tl-handle left" onPointerDown={(e) => drag(e, "left")} />
+                  <span className="tl-clip-name">{name}</span>
+                  <span className="tl-handle right" onPointerDown={(e) => drag(e, "right")} />
+                </div>
+              )];
+            })}
           </div>
 
           {/* Keyframe rows */}
