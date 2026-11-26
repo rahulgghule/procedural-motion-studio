@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PauseCircle, X } from "lucide-react";
-import type { AiModel, AiRunRequest, AiRunResult, AiSettings, AiStop, AiUsageSummary } from "@pms/shared";
+import type { AgentJob, SceneDoc, AiModel, AiRunRequest, AiRunResult, AiSettings, AiStop, AiUsageSummary } from "@pms/shared";
 import { api } from "../api/client";
 import { useToast } from "../ui/Toast";
 
@@ -19,6 +19,11 @@ interface AiApi {
   refresh: () => Promise<void>;
   saveSettings: (patch: Partial<AiSettings>) => Promise<boolean>;
   run: (req: AiRunRequest) => Promise<RunOutcome>;
+  /** Edit one scene part by prompt (stop-and-ask on model problems). Returns the validated part or a message. */
+  editScene: (req: { instruction: string; scene: SceneDoc; allowedAssets: string[]; projectId?: string }) =>
+    Promise<{ ok: true; part: "background" | "camera" | "lighting" | "particles" | "objects"; value: unknown; why: string; notes: string[] } | { ok: false; message: string }>;
+  /** Run an agent job (create / change a code asset) with progress updates and stop-and-ask. */
+  runAssetJob: (req: { request: string; baseAssetId?: string; projectId?: string }, onProgress: (job: AgentJob) => void) => Promise<AgentJob | null>;
   masterModel: AiModel | undefined;
   settingsOpen: string | null;
   openSettings: (section?: string) => void;
@@ -91,11 +96,68 @@ export function AiProvider({ children }: { children: ReactNode }) {
     return { ok: false, error: "Stopped after several switches" };
   }, [settings, toast]);
 
+  const runAssetJob = useCallback(async (req: { request: string; baseAssetId?: string; projectId?: string }, onProgress: (job: AgentJob) => void) => {
+    const overrides: { master?: string; creative?: string } = {};
+    let approved = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      let job: AgentJob;
+      try { job = await api.aiCreateAsset({ ...req, overrides, approved }); } catch (e) { toast.show((e as Error).message, "error"); return null; }
+      onProgress(job);
+      while (job.status === "running") {
+        await new Promise((r) => setTimeout(r, 800));
+        try { job = await api.aiJob(job.id); } catch (e) { toast.show((e as Error).message, "error"); return null; }
+        onProgress(job);
+      }
+      void api.aiUsageSummary().then(setSummary).catch(() => undefined);
+      if (job.status !== "stopped" || !job.stop) return job;
+      const stop = job.stop;
+      const choice = await new Promise<"switch" | "wait" | "cancel" | "approve">((resolve) => setAsk({ stop, resolve }));
+      setAsk(null);
+      if (choice === "approve") { approved = true; continue; }
+      if (choice === "switch" && stop.alternative) {
+        if (stop.alternative.master && settings) {
+          const next = await api.aiSaveSettings({ ...settings, master: stop.alternative.master }).catch(() => null);
+          if (next) setSettings(next);
+        }
+        overrides[stop.role] = stop.alternative.modelId;
+        continue;
+      }
+      return job;
+    }
+    return null;
+  }, [settings, toast]);
+
+  const editScene = useCallback(async (req: { instruction: string; scene: SceneDoc; allowedAssets: string[]; projectId?: string }) => {
+    const overrides: { master?: string } = {};
+    let approved = false;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let r;
+      try { r = await api.aiEditScene({ ...req, overrides, approved }); } catch (e) { return { ok: false as const, message: (e as Error).message }; }
+      void api.aiUsageSummary().then(setSummary).catch(() => undefined);
+      if (r.ok) return r;
+      if (!r.stop) return { ok: false as const, message: r.error ?? "The edit failed" };
+      const stop = r.stop;
+      const choice = await new Promise<"switch" | "wait" | "cancel" | "approve">((resolve) => setAsk({ stop, resolve }));
+      setAsk(null);
+      if (choice === "approve") { approved = true; continue; }
+      if (choice === "switch" && stop.alternative) {
+        if (stop.alternative.master && settings) {
+          const next = await api.aiSaveSettings({ ...settings, master: stop.alternative.master }).catch(() => null);
+          if (next) setSettings(next);
+        }
+        overrides.master = stop.alternative.modelId;
+        continue;
+      }
+      return { ok: false as const, message: `Not changed: ${stop.message}` };
+    }
+    return { ok: false as const, message: "Stopped after several switches" };
+  }, [settings]);
+
   const masterModel = settings ? models.find((m) => m.id === (settings.master === "local" ? settings.masterLocal : settings.masterCloud)) : undefined;
   const value = useMemo<AiApi>(() => ({
-    models, settings, summary, error, refresh, saveSettings, run, masterModel, settingsOpen,
+    models, settings, summary, error, refresh, saveSettings, run, runAssetJob, editScene, masterModel, settingsOpen,
     openSettings: (section = "models") => setSettingsOpen(section), closeSettings: () => setSettingsOpen(null),
-  }), [models, settings, summary, error, refresh, saveSettings, run, masterModel, settingsOpen]);
+  }), [models, settings, summary, error, refresh, saveSettings, run, runAssetJob, editScene, masterModel, settingsOpen]);
 
   return (
     <Ctx.Provider value={value}>

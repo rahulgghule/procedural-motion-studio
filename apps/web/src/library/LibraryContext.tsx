@@ -4,6 +4,8 @@ import type { LibraryAsset, Params } from "@pms/shared";
 import { api } from "../api/client";
 import { useToast } from "../ui/Toast";
 import { previewDoc } from "./previewDoc";
+import { loadCodeAssets } from "./codeRegistry";
+import { dhashFromSource, dhashFromUrl } from "./phash";
 
 export interface LibraryStore {
   assets: LibraryAsset[];
@@ -18,6 +20,11 @@ export interface LibraryStore {
   batch: (ids: string[], action: "approve" | "reject", reason?: string) => Promise<void>;
   /** Changes when a thumbnail is re-rendered (cache-buster for <img>). */
   thumbKey: (id: string) => string;
+  /** Changes whenever library code assets (v0.5) are (re)loaded: viewers redraw so new code shows. */
+  codeVersion: number;
+  /** Compile errors of code assets, by id. */
+  codeErrors: Record<string, string>;
+  reloadCode: () => Promise<void>;
   regenerateThumbnail: (id: string) => Promise<void>;
 }
 
@@ -52,9 +59,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string>();
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const busy = useRef(new Set<string>());
+  const [codeVersion, setCodeVersion] = useState(0);
+  const [codeErrors, setCodeErrors] = useState<Record<string, string>>({});
+
+  const reloadCode = useCallback(async () => {
+    try {
+      const r = await loadCodeAssets();
+      if (r.changed) setCodeVersion((v) => v + 1);
+      setCodeErrors(r.errors);
+    } catch { /* the library may be offline; built-ins still work */ }
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
+      await reloadCode();
       setAssets(await api.library());
       setError(undefined);
     } catch (e) {
@@ -62,7 +80,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [reloadCode]);
   useEffect(() => {
     void refresh();
     const t = window.setInterval(() => void refresh(), 30_000);
@@ -76,14 +94,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (!a || busy.current.has(id)) return;
     busy.current.add(id);
     try {
-      await api.libraryThumbnail(id, await renderThumbnail(a.base, a.params));
+      const blob = await renderThumbnail(a.base, a.params);
+      await api.libraryThumbnail(id, blob);
+      const phash = dhashFromSource(await createImageBitmap(blob));
+      await api.libraryPhash(id, phash).catch(() => undefined);
       setThumbs((t) => ({ ...t, [id]: String(Date.now()) }));
-      setAssets((l) => l.map((x) => (x.id === id ? { ...x, thumbnail: true } : x)));
+      setAssets((l) => l.map((x) => (x.id === id ? { ...x, thumbnail: true, phash } : x)));
     } catch {
       /* keep the icon fallback */
     } finally {
       busy.current.delete(id);
     }
+  }, [assets]);
+
+  // Visual fingerprints for the similarity check: one missing hash at a time, from the existing thumbnail.
+  useEffect(() => {
+    const next = assets.find((a) => a.thumbnail && !a.phash && !busy.current.has(`h:${a.id}`));
+    if (!next) return;
+    const t = window.setTimeout(() => {
+      busy.current.add(`h:${next.id}`);
+      void dhashFromUrl(api.thumbnailUrl(next.id, "0"))
+        .then((phash) => api.libraryPhash(next.id, phash).then(() => setAssets((l) => l.map((x) => (x.id === next.id ? { ...x, phash } : x)))))
+        .catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(t);
   }, [assets]);
 
   // One missing thumbnail at a time, in the background.
@@ -129,8 +163,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (r) r.forEach(upsert);
     },
     thumbKey: (id) => thumbs[id] ?? "0",
+    codeVersion, codeErrors, reloadCode,
     regenerateThumbnail,
-  }), [assets, loading, error, refresh, wrap, thumbs, regenerateThumbnail]);
+  }), [assets, loading, error, refresh, wrap, thumbs, regenerateThumbnail, codeVersion, codeErrors, reloadCode]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

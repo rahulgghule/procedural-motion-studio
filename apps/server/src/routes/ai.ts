@@ -2,6 +2,9 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { AiModelInputSchema, AiRunSchema, AiSettingsSchema, PROVIDER_INFO, type AiSettings } from "@pms/shared";
 import { ollamaModels, ollamaPull } from "../ai/providers";
 import { benchmarkModel, runTask, testModel } from "../ai/router";
+import { getJob, startCreateAsset } from "../ai/agents";
+import { editScenePart } from "../ai/sceneEdit";
+import { SceneDocSchema } from "@pms/shared";
 import {
   createModel, deleteModel, getModel, getSettings, listModels, saveSettings, setModelKey, updateModel, usageRows, usageSummary,
 } from "../ai/store";
@@ -69,6 +72,34 @@ export async function aiRoutes(app: FastifyInstance) {
     const p = AiRunSchema.safeParse(req.body);
     if (!p.success) return reply.code(400).send({ error: issues(p.error) });
     try { return await runTask(p.data); } catch (e) { return fail(reply, e); }
+  });
+
+  /**
+   * v0.5 agents: create a code asset from a request (or change one: baseAssetId = Instruct AI).
+   * Returns a job at once; poll /api/ai/jobs/:id for progress. A model stop ends the job as "stopped".
+   */
+  app.post<{ Body: { request?: unknown; baseAssetId?: unknown; overrides?: { master?: unknown; creative?: unknown }; approved?: unknown; projectId?: unknown } }>("/api/ai/create-asset", async (req, reply) => {
+    const b = req.body ?? {};
+    const request = typeof b.request === "string" ? b.request.trim() : "";
+    if (request.length < 3 || request.length > 4000) return reply.code(400).send({ error: "Describe the asset (3–4000 characters)" });
+    const str = (v: unknown) => (typeof v === "string" && /^[a-z0-9-]{1,80}$/.test(v) ? v : undefined);
+    return startCreateAsset({
+      request, baseAssetId: str(b.baseAssetId), approved: b.approved === true, projectId: str(b.projectId),
+      overrides: { master: str(b.overrides?.master), creative: str(b.overrides?.creative) },
+    });
+  });
+  app.get<{ Params: { id: string } }>("/api/ai/jobs/:id", async (req, reply) => getJob(req.params.id) ?? reply.code(404).send({ error: "Job not found (the server may have restarted)" }));
+
+  /** v0.5: edit ONE part of a scene by prompt. Returns the new part for the app to apply (undoable), or a stop. */
+  app.post<{ Body: { instruction?: unknown; scene?: unknown; allowedAssets?: unknown; overrides?: { master?: unknown }; approved?: unknown; projectId?: unknown } }>("/api/ai/edit-scene", async (req, reply) => {
+    const b = req.body ?? {};
+    const instruction = typeof b.instruction === "string" ? b.instruction.trim() : "";
+    if (instruction.length < 2 || instruction.length > 2000) return reply.code(400).send({ error: "Say what to change (2–2000 characters)" });
+    const scene = SceneDocSchema.safeParse(b.scene);
+    if (!scene.success) return reply.code(400).send({ error: "Invalid scene" });
+    const allowed = Array.isArray(b.allowedAssets) ? b.allowedAssets.filter((x): x is string => typeof x === "string").slice(0, 500) : [];
+    const str = (v: unknown) => (typeof v === "string" && /^[a-z0-9-]{1,80}$/.test(v) ? v : undefined);
+    return editScenePart({ instruction, scene: scene.data as never, allowedAssets: allowed, overrides: { master: str(b.overrides?.master) }, approved: b.approved === true, projectId: str(b.projectId) });
   });
 
   app.get("/api/ai/usage/summary", async (_req, reply) => { try { return await usageSummary(); } catch (e) { return fail(reply, e); } });

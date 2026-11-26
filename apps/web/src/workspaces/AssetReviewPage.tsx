@@ -7,6 +7,7 @@ import { AssetThumb, CategorySelect } from "../panels/Library/AssetsPanel";
 import { ParamsEditor, Row } from "../panels/Inspector/fields";
 import { useDialog } from "../ui/Dialog";
 import { Segmented } from "../ui/Segmented";
+import { CodeCard, CreateWithAi, InstructAi, SimilarList } from "./ReviewAiTools";
 
 type Tab = "review" | "approved" | "rejected";
 const TABS: { value: Tab; label: string }[] = [
@@ -55,6 +56,7 @@ export function AssetReviewPage() {
   return (
     <div className="review-page">
       <aside className="review-list">
+        <CreateWithAi onCreated={(n) => { setTab("review"); setQ(""); setCat("all"); setOpenId(n.id); }} />
         <Segmented value={tab} onChange={setTab} options={TABS.map((t) => ({ value: t.value, label: `${t.label} ${counts[t.value]}` }))} />
         <div className="lib-filter">
           <CategorySelect assets={inTab} value={cat} onChange={setCat} />
@@ -75,19 +77,19 @@ export function AssetReviewPage() {
               <AssetThumb a={a} />
               <div className="review-row-text">
                 <div className="asset-name">{a.name}</div>
-                <div className="muted small">{catLabel(a.category)} · v{a.version} · {a.source}{a.rating ? ` · ★ ${a.rating}` : ""}</div>
+                <div className="muted small">{catLabel(a.category)} · v{a.version} · {a.source === "ai" ? "AI" : a.source}{a.rating ? ` · ★ ${a.rating}` : ""}{a.similar?.length ? ` · ${Math.round(a.similar[0]!.score * 100)}% like ${library.get(a.similar[0]!.id)?.name ?? "another"}` : ""}</div>
               </div>
             </div>
           ))}
           {list.length === 0 && <div className="empty-hint">{tab === "review" ? "Nothing waiting for review. Save a layer, background or camera move from a scene (Inspector → Save to library) and it appears here." : "Nothing here."}</div>}
         </div>
       </aside>
-      {open ? <ReviewDetail key={open.id} a={open} /> : <div className="review-detail"><div className="empty-hint">Select an asset.</div></div>}
+      {open ? <ReviewDetail key={open.id} a={open} onOpen={(id) => { setTab("review"); setOpenId(id); }} /> : <div className="review-detail"><div className="empty-hint">Select an asset.</div></div>}
     </div>
   );
 }
 
-function ReviewDetail({ a }: { a: LibraryAsset }) {
+function ReviewDetail({ a, onOpen }: { a: LibraryAsset; onOpen: (id: string) => void }) {
   const library = useLibrary();
   const dialog = useDialog();
   const def = getAssetDef(a.base);
@@ -96,7 +98,8 @@ function ReviewDetail({ a }: { a: LibraryAsset }) {
   const [rating, setRating] = useState<number | null>(a.rating);
   const [as, setAs] = useState<"new" | "version" | "variant">("new");
   const [parentId, setParentId] = useState<string>(a.parentId ?? "");
-  const parents = library.assets.filter((x) => x.id !== a.id && x.base === a.base && x.status === "approved");
+  // Versions/variants: same built-in base, or (AI code assets) any approved asset of the same category.
+  const parents = library.assets.filter((x) => x.id !== a.id && x.status === "approved" && (x.base === a.base || (!!a.hasCode && x.category === a.category)));
   const family = library.assets.filter((x) => x.id !== a.id && (x.parentId === a.id || (a.parentId && (x.id === a.parentId || x.parentId === a.parentId))));
   const tags = meta.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
   const dirty = JSON.stringify(params) !== JSON.stringify(a.params) || meta.name !== a.name || meta.description !== a.description ||
@@ -123,6 +126,7 @@ function ReviewDetail({ a }: { a: LibraryAsset }) {
           <div className="group-title">Parameters (code) · {def?.name ?? a.base}</div>
           {def ? <ParamsEditor defs={def.params} values={params} onChange={(k, v) => setParams((p) => ({ ...p, [k]: v }))} /> : <div className="empty-hint">Unknown base asset "{a.base}".</div>}
         </div>
+        {a.hasCode && <CodeCard a={a} />}
       </div>
       <div className="review-side">
         <div className="group">
@@ -167,6 +171,8 @@ function ReviewDetail({ a }: { a: LibraryAsset }) {
           </div>
           <div className="empty-hint">Rating is one signal, not the only one: notes, reasons and edits are all kept as training data for future AI asset generation.</div>
         </div>
+        <SimilarList a={a} onDecide={(d) => void library.review(a.id, { action: d.action, rating, reason: d.reason, as: d.as, parentId: d.parentId ?? null })} />
+        {a.hasCode && <InstructAi a={a} onCreated={(n) => onOpen(n.id)} />}
         {family.length > 0 && (
           <div className="group">
             <div className="group-title">Versions and variants</div>

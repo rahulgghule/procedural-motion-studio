@@ -7,3 +7,5 @@ export * from "./schema";
 export * from "./cameraMotion";
 export * from "./normalize";
 export * from "./codegen";
+export * from "./codeAssets";
+export * from "./similarity";

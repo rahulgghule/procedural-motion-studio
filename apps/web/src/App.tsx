@@ -20,6 +20,7 @@ import { ToastProvider } from "./ui/Toast";
 import { useTheme } from "./ui/theme";
 import { ComingSoon } from "./workspaces/ComingSoon";
 import { exportEta } from "./lib/eta";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 
 export function App() {
   const [health, setHealth] = useState<HealthStatus>();
@@ -132,8 +133,8 @@ function Shell({ health }: { health?: HealthStatus }) {
     <div className="app">
       <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout} reviewCount={reviewCount} />
       {workspace === "edit" ? <DockArea api={layout} />
-        : workspace === "assets" ? <AssetReviewPage />
-        : workspace === "settings" ? <SettingsPage section={settingsSection} onSection={setSettingsSection} />
+        : workspace === "assets" ? <ErrorBoundary label="Asset Review"><AssetReviewPage /></ErrorBoundary>
+        : workspace === "settings" ? <ErrorBoundary label="Settings"><SettingsPage section={settingsSection} onSection={setSettingsSection} /></ErrorBoundary>
         : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
       {ed.shortcutsOpen && <ShortcutsPage onClose={() => ed.setShortcutsOpen(false)} />}
       <StatusBar health={health} jobText={jobText} saveText={saveText} dirty={store.dirty}

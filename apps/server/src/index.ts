@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import { config } from "./config";
 import { getPool, migrate } from "./db";
 import { seedModels } from "./ai/store";
-import { seedBuiltins } from "./library/store";
+import { registerCodeDefs, seedBuiltins } from "./library/store";
 import { aiRoutes } from "./routes/ai";
 import { exportRoutes } from "./routes/exportJobs";
 import { libraryRoutes } from "./routes/library";
@@ -22,6 +22,7 @@ if (getPool()) {
   try {
     const applied = await migrate();
     if (applied.length) app.log.info(`DB migrations applied: ${applied.join(", ")}`);
+    await registerCodeDefs();
     const seeded = await seedBuiltins();
     if (seeded) app.log.info(`Library: added ${seeded} built-in assets`);
     const models = await seedModels();

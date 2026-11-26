@@ -51,3 +51,21 @@ export async function renderFrame(page: Page, t: number): Promise<Buffer> {
   const comma = dataUrl.indexOf(",");
   return Buffer.from(dataUrl.slice(comma + 1), "base64");
 }
+
+/** Input/result of a code-asset sandbox run (v0.5). */
+export interface SandboxInput { id: string; version: string; def: unknown; code: string }
+export interface SandboxResult { ok: boolean; error?: string; warnings: string[]; thumbnail?: string; phash?: string; msPerFrame?: number }
+
+/**
+ * Sandbox test for a new code asset: compiles and renders it in the headless browser (same engine as
+ * export) at several times, catches errors, and returns a thumbnail (PNG data URL) and its visual hash.
+ */
+export async function sandboxTest(webUrl: string, input: SandboxInput): Promise<SandboxResult> {
+  const browser = await launchRenderBrowser();
+  try {
+    const { page } = await openRenderPage(browser, { webUrl, query: "sandbox=1" });
+    return (await page.evaluate((i) => (window as unknown as { __studio: { sandbox: (x: unknown) => Promise<unknown> } }).__studio.sandbox(i), input)) as SandboxResult;
+  } finally {
+    await browser.close();
+  }
+}

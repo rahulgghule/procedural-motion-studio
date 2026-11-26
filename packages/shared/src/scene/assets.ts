@@ -25,6 +25,8 @@ export interface AssetDef {
   description: string;
   tags: string[];
   params: ParamDef[];
+  /** "code" = a library code asset (v0.5, made by AI and reviewed); built-ins leave it unset. */
+  source?: "builtin" | "code";
 }
 
 const num = (key: string, label: string, min: number, max: number, step: number, d: number, unit?: string): ParamDef =>
@@ -165,7 +167,13 @@ export const ASSETS: AssetDef[] = [
   },
 ];
 
-export const getAssetDef = (id: string) => ASSETS.find((a) => a.id === id);
+/** Code assets loaded from the library at runtime (v0.5). */
+const CODE_DEFS = new Map<string, AssetDef>();
+export function registerAssetDef(def: AssetDef) { CODE_DEFS.set(def.id, def); }
+export function unregisterAssetDef(id: string) { CODE_DEFS.delete(id); }
+
+export const getAssetDef = (id: string): AssetDef | undefined => ASSETS.find((a) => a.id === id) ?? CODE_DEFS.get(id);
+export const allAssetDefs = (): AssetDef[] => [...ASSETS, ...CODE_DEFS.values()];
 
 export function defaultParams(id: string): Params {
   const def = getAssetDef(id);

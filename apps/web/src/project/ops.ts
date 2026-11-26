@@ -358,3 +358,12 @@ export function trimClipEnd(s: ProjectState, id: string, newDuration: number): P
 }
 
 export const deleteClip = (s: ProjectState, id: string) => produce(s, (d) => { d.project.audio = d.project.audio.filter((c) => c.id !== id); });
+
+/** v0.5 AI scene edit: replace one validated part of a scene (one undo step). Locked layers were kept by the server. */
+export type ScenePartName = "background" | "camera" | "lighting" | "particles" | "objects";
+export function setScenePart(s: ProjectState, sceneId: string, part: ScenePartName, value: unknown): ProjectState {
+  return updateScene(s, sceneId, (sc) => {
+    if (part === "objects") sc.objects = value as typeof sc.objects;
+    else (sc as unknown as Record<string, unknown>)[part] = value;
+  });
+}

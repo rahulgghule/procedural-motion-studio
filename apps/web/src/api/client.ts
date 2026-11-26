@@ -1,5 +1,5 @@
 import type {
-  AiModel, AiModelInput, AiRunRequest, AiRunResult, AiSettings, AiUsageRow, AiUsageSummary, Benchmark, ExportJob, ExportRequest, HealthStatus,
+  AiStop, AgentJob, CodeAssetRecord, AiModel, AiModelInput, AiRunRequest, AiRunResult, AiSettings, AiUsageRow, AiUsageSummary, Benchmark, ExportJob, ExportRequest, HealthStatus,
   LibraryAsset, ModelStatus, Params, ProjectState, ProjectSummary, SceneDoc,
 } from "@pms/shared";
 
@@ -22,6 +22,13 @@ export interface UploadedAudio {
 }
 
 export const api = {
+  aiCreateAsset: (b: { request: string; baseAssetId?: string; overrides?: { master?: string; creative?: string }; approved?: boolean; projectId?: string }) =>
+    call<AgentJob>("/api/ai/create-asset", { method: "POST", body: JSON.stringify(b) }),
+  aiEditScene: (b: { instruction: string; scene: SceneDoc; allowedAssets: string[]; overrides?: { master?: string }; approved?: boolean; projectId?: string }) =>
+    call<{ ok: true; part: "background" | "camera" | "lighting" | "particles" | "objects"; value: unknown; why: string; notes: string[] } | { ok: false; stop?: AiStop & { role: "master" }; error?: string }>("/api/ai/edit-scene", { method: "POST", body: JSON.stringify(b) }),
+  aiJob: (id: string) => call<AgentJob>(`/api/ai/jobs/${encodeURIComponent(id)}`),
+  libraryCode: (id: string) => call<CodeAssetRecord & { name: string }>(`/api/library/${encodeURIComponent(id)}/code`),
+  libraryPhash: (id: string, phash: string) => call<{ ok: true }>(`/api/library/${encodeURIComponent(id)}/phash`, { method: "PUT", body: JSON.stringify({ phash }) }),
   // ---- AI model router (v0.4). Keys are write-only: the server never returns them. ----
   aiModels: () => call<AiModel[]>("/api/ai/models"),
   aiCreateModel: (m: AiModelInput) => call<AiModel>("/api/ai/models", { method: "POST", body: JSON.stringify(m) }),

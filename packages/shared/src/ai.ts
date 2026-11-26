@@ -166,3 +166,19 @@ export interface AiUsageSummary {
   daily: { day: string; costUsd: number; tokens: number; calls: number }[];
   budgets: AiSettings["budgets"];
 }
+
+/** v0.5 agent jobs (create / change a code asset). Polled by the app for progress. */
+export interface JobStep { at: string; label: string; detail?: string; state: "running" | "done" | "error" }
+export interface AgentJob {
+  id: string;
+  kind: "create-asset";
+  status: "running" | "done" | "error" | "stopped";
+  steps: JobStep[];
+  stop?: AiStop & { role: "master" | "creative" };
+  error?: string;
+  /** The new library asset (status "review"). */
+  asset?: import("./scene/types").LibraryAsset;
+  warnings?: string[];
+  startedAt: number;
+  finishedAt?: number;
+}

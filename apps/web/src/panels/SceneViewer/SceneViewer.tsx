@@ -126,7 +126,7 @@ export function SceneViewer() {
     // A gizmo may still hold an object that this scene no longer has.
     for (const tc of [tc3Ref.current, tc2Ref.current]) if (tc?.object && !tc.object.parent) tc.detach();
     rt.renderAt(ed.localTime);
-  }, [shown, ed.localTime]);
+  }, [shown, ed.localTime, library.codeVersion]);
 
   // Attach the right gizmo (3D or 2D) to the selected layer; none in camera preview or when locked.
   const sel = ed.selection;

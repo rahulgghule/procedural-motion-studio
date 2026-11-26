@@ -2,6 +2,21 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
+## v0.5.0: Agents + AI asset creation (in progress)
+
+**Added**
+- **Create with AI** (Asset Review, and "Create asset" in the AI chat): the Master model turns your words into a brief, Claude writes the asset's code, it is safety-checked and test-rendered in the background (with up to 3 automatic fixes), the librarian writes tags, and it lands in the review queue with a thumbnail. Live progress for every step.
+- **Code assets:** AI-made assets are real code with their own parameters. They play in the editor and in exports, and a scene keeps its own copy of the code it uses. A broken asset shows nothing instead of crashing.
+- **Similarity check:** every new asset is compared with the library (text, look, parameters, code). Asset Review shows the closest ones and a side-by-side **Compare** with both previews playing, differences and four choices: keep the old one, replace (new version), keep both (variants), reject the duplicate.
+- **Instruct AI:** change an AI-made asset in words; the result arrives as a new version for review.
+- **Edit the scene by prompt** in the AI chat ("make the background purple"): only the part that must change is sent to the model, the answer is checked, locked layers are never touched, and it is one undo step. Chat modes: Auto, Edit scene, Create asset, Ask.
+- Manual import of a code asset through the same pipeline (API).
+- A crashing panel now shows its error with "Try again" instead of blanking the app.
+
+**Fixed**
+- Keyboard shortcuts: darker, blurrier backdrop so the shortcuts are easier to read.
+- Export → "Show in folder" did nothing (it forgot exported files when the server restarted, and didn't allow your export folder).
+
 ## v0.4.0: Model router + Settings + usage tracking (in progress)
 
 **Added**

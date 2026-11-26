@@ -1,6 +1,6 @@
 {
   "name": "@pms/server",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,8 @@
     "determinism": "tsx src/scripts/determinism.ts"
   },
   "dependencies": {
+    "@langchain/core": "1.5.1",
+    "@langchain/langgraph": "1.7.5",
     "@pms/rendering": "workspace:*",
     "@pms/shared": "workspace:*",
     "fastify": "^5.1.0",

@@ -9,6 +9,7 @@ import "./styles/app.css";
 import "./styles/editor.css";
 import "./styles/v03.css";
 import "./styles/v04.css";
+import "./styles/v05.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

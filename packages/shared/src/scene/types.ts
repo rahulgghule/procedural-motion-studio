@@ -162,7 +162,15 @@ export interface LibraryAsset {
   thumbnail: boolean;
   createdAt: string;
   updatedAt: string;
+  /** v0.5: the asset is its own code (made by AI), not a preset of a built-in. */
+  hasCode?: boolean;
+  /** v0.5 similarity check: closest library assets (best first). */
+  similar?: SimilarRef[];
+  /** Perceptual hash of the thumbnail (16 hex chars), for the visual part of the similarity check. */
+  phash?: string | null;
 }
+
+export interface SimilarRef { id: string; score: number; text: number; code: number; params: number; visual: number | null }
 
 export interface ProjectDoc {
   version: 1;

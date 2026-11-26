@@ -58,10 +58,11 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.4.0 (in progress)**: Model router + Settings + usage tracking. Code built and tested; release waits for the AI setup on this PC (see v0.4 state) |
+| **Current version** | **v0.5.0 (in progress)**: Agents + AI asset creation, built on v0.4 (committed locally, not tagged) |
 | **v0.3 state** | ✅ Released 2026-11-26 (tag `v0.3`, pushed, backed up) |
 | **v0.4 state** | 🟡 Built: registry, encrypted keys, providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI), router with stop-and-ask, usage log + dashboard + budgets, Settings screen, top-bar Master toggle and usage chip, working AI chat. Typecheck clean, 63 tests, browser run. **Blocked on the owner:** install Ollama + `qwen3:8b`, add a Gemini API key, sign in the Claude CLI once (`claude` → `/login`); then run the "Done when" check and release |
-| **Next version** | **v0.5**: Agents + asset creation (§14) |
+| **v0.5 state** | 🟡 Built: code assets (SDK, safety check, engine runtime, storage, copy-on-use), sandbox test + thumbnail, similarity check + compare, LangGraph create-asset workflow with auto-fix, Instruct AI, scene-part edits by prompt in the AI chat, error boundaries. Typecheck clean, 73 tests; a hand-written "Purple nebula" passed the whole pipeline. **AI steps not run yet:** no model answers on this PC (same blocker as v0.4) |
+| **Next version** | **v0.6**: Full pipeline + themes = MVP (§14) |
 | **Last stable tag** | `v0.3` (2026-11-26) · earlier: `v0.2`, `v0.1` |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
 | **Last updated** | 2026-11-26 (v0.4 build) |
@@ -233,6 +234,16 @@ Automating Youtube/
 | Settings workspace tab (Models, Task routing, Budgets, Usage, planned sections) | `apps/web/src/workspaces/SettingsPage.tsx`, `apps/web/src/styles/v04.css` |
 | Top-bar Master toggle + usage chip | `apps/web/src/layout/TopBar.tsx` (`MasterToggle`, `UsageChip`) |
 | Export time left | `apps/web/src/lib/eta.ts` (`exportEta`) |
+| Code assets: SDK, safety check, draft schema | `packages/shared/src/scene/codeAssets.ts` (`ASSET_SDK`, `validateAssetCode`, `CodeAssetDraftSchema`) |
+| Code asset runtime (compile, crash containment) | `packages/engine/src/assets/codeRuntime.ts` (`registerCodeAsset`) |
+| Loading code assets in a page | `apps/web/src/library/codeRegistry.ts` (editor + render page) |
+| Sandbox test | `packages/rendering/src/browser.ts` (`sandboxTest`), `apps/web/src/render/sandbox.ts` |
+| Similarity check | `packages/shared/src/scene/similarity.ts`, `apps/web/src/library/phash.ts` (dHash) |
+| New-asset pipeline (check → sandbox → store → similarity) | `apps/server/src/ai/assetPipeline.ts` |
+| Agents: create-asset workflow (LangGraph) | `apps/server/src/ai/agents.ts` (`startCreateAsset`, jobs) |
+| Scene-part edit agent | `apps/server/src/ai/sceneEdit.ts`, op `setScenePart` |
+| Asset Review AI tools (create, Instruct AI, code, compare) | `apps/web/src/workspaces/ReviewAiTools.tsx`, `apps/web/src/styles/v05.css` |
+| Error boundary | `apps/web/src/ui/ErrorBoundary.tsx` |
 | AI chat panel | `apps/web/src/panels/Placeholder/AiPanel.tsx` |
 | Export one scene / a scene range | `packages/shared/src/scene/timeline.ts` (`sceneRangeWindow`, `clipAudioToWindow`), `ExportRequestSchema.scenes`, `apps/server/src/routes/exportJobs.ts`, `apps/web/src/render/main.ts` (`from`/`to`), Export panel Range group |
 | Audio preview playback | `apps/web/src/editor/audioPreview.ts` |
@@ -381,6 +392,7 @@ code/scenes/NN-name.ts       one module per scene: imports the code assets it us
 ```
 
 - **AI tables** (`003_ai.sql`): `ai_models(id, name, provider, model_id, base_url, price_in/out per 1M, rpm, rpd, private, enabled, caps, status, bench)`, `ai_secrets(model_id, ciphertext, iv, tag)` (AES-256-GCM; key file `studio-data/secrets/master.key`, never in Git), `ai_settings(key 'router' → AiSettings)`, `ai_usage(created_at, project_id, scene_id, agent, task, provider, model_id, model, input/output/cached tokens, cost_usd, billed, latency_ms, status ok|error|stopped, error)`. `billed = false` for subscription/free calls: `cost_usd` is then the API-equivalent estimate.
+- **Code assets** (`004_code_assets.sql`): `assets.code` (the JavaScript `create` function), `assets.def` (name, category, space, tags, params schema), `assets.phash` (thumbnail dHash), `assets.similar_assets` (similarity result). A code asset is its own `base`. Files: `studio-data/library/<id>/code.js`; scenes that use one keep a copy in `scenes/<id>/assets/<assetId>/code.js`.
 - **Claude CLI sandbox:** `studio-data/ai-sandbox/` is the empty working folder for headless Claude calls (no tools, no MCP, no project files).
 - **Source code view:** `project.ts` → `scenes/NN-name.ts` → `@extral/assets/<id>` components (Earth, Text, Dolly, …). Generated from the scene files by `codegen.ts`; the scene files stay the source of truth. Only changed params are written. The Source code tab also shows the real engine implementation of the selected asset.
 
@@ -497,10 +509,12 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 
 **Done when:** both Master options and Claude answer a test call, usage shows tokens and cost, and a forced limit triggers stop-and-ask.
 
-### v0.5: Agents + asset creation ⬜
-- [ ] LangGraph.js workflow base; Master agent (prompt refinement, theme injection, file selection); Claude creative agent; librarian agent
-- [ ] Sandbox test for generated code; automatic thumbnails; similarity check (text + code + visual hash) with side-by-side compare
-- [ ] "Instruct AI" in Asset Review; prompt edits of **single scene part files** (only that file is sent); AI respects `locked` objects; everything logged to usage and the dataset
+### v0.5: Agents + asset creation 🟡 (built 2026-11-27; AI steps verified once a model answers)
+- [x] LangGraph.js workflow base; Master agent (prompt refinement, picks the scene part to send); Claude creative agent (with automatic fix loop, 3 attempts); librarian agent (metadata). Theme injection arrives with themes (v0.6)
+- [x] Sandbox test for generated code (headless render: compile, crash, speed, determinism, visible); automatic thumbnails; similarity check (text + code + params + visual dHash) with side-by-side compare and keep/replace/variant/reject
+- [x] "Instruct AI" in Asset Review (result = new version in review); prompt edits of **single scene parts** in the AI chat (only that part is sent, validated, one undo step); AI never changes `locked` layers; usage logged per call, asset decisions and prompts in `asset_events`
+- [x] Code assets: `ASSET_SDK` contract, static safety check, compiled with shadowed globals, crash-contained, loaded by the editor and the render page; manual import (POST /api/library/code)
+- [x] Error boundaries: a crashing panel or workspace shows its error instead of blanking the app
 
 **Done when:** "make a purple nebula background" → Claude creates it → it appears in Asset Review next to similar assets → approved → used in a scene via prompt.
 
@@ -546,6 +560,9 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 | 2026-11-26 | The project is shown as a tree of TypeScript modules (project → scenes → code assets), generated from the scene files and written to `code/` on save. Read-only for now; editing code by prompt comes with the agents (v0.5) |
 | 2026-11-26 | Camera moves are previewed on the demo robot (code model from the owner's demo), not on Earth |
 | 2026-11-26 | Preview backgrounds (Asset preview: scene or flat colour; viewport: flat colour) are display-only per-user preferences and never change the export |
+| 2026-11-27 | AI-made assets are JavaScript with a fixed SDK (`create(ctx, params)`), checked statically, compiled with dangerous globals shadowed, crash-contained, sandbox-tested, and used in scenes only after approval. Personal local use; a stronger isolation (iframe/worker) can come later |
+| 2026-11-27 | The create-asset workflow is a LangGraph state graph run as a background job; a model stop ends the job and the app asks, then restarts it with the chosen model |
+| 2026-11-27 | Scene edits by prompt go through the Master in two steps (pick the part, edit only that part) and are validated before the app applies them as one undo step |
 | 2026-11-26 | AI failures never auto-switch: the router stops and asks (Switch & continue / Wait / Cancel). Switching a Master side flips the top-bar toggle |
 | 2026-11-26 | AI budgets count money actually billed; subscription (Claude CLI) and free calls are logged with an API-equivalent estimate but don't use the budget |
 | 2026-11-26 | The Claude CLI provider runs with no tools, no MCP and a clean environment in an empty sandbox folder, so it can only return text |
@@ -611,3 +628,9 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Settings redesigned: grouped side navigation with icons, Master options as two tiles, model cards with status, switches, budget meters, usage stat cards and breakdown bars, cleaner Add/Edit model dialog
   - Export shows the estimated time left (Export panel, its button and the status bar), from the frame rate so far
   - Ollama download running in the Terminal panel ("Ollama install" tab) with live progress
+- **2026-11-27 (v0.5 build):**
+  - Owner feedback: darker/blurrier shortcuts backdrop; "Show in folder" fixed (allowed files were only remembered in memory, lost on server restarts; Explorer path quoting); v0.4 committed locally
+  - Code assets (SDK, safety check, runtime, storage, loading, copy-on-use), sandbox test, similarity check + compare, LangGraph create-asset workflow with auto-fix, Instruct AI, scene-part edits in the AI chat (Auto / Edit scene / Create asset / Ask), error boundaries
+  - Fixed: `similar` is a reserved word in PostgreSQL (column renamed `similar_assets`); LangGraph node named like a state key; `eval` can't be a strict-mode parameter; narrow Asset Review layout overlap
+  - Tested: typecheck clean, 73 unit tests; a hand-written "Purple nebula" went through check → sandbox (1.5 s) → Asset Review with thumbnail → 53% similar to the built-in Nebula; compare dialog; create-asset job stops and asks when no model answers
+  - **Next:** a working model (Claude CLI login and/or Gemini key) to run the v0.5 "Done when"; then release v0.4 + v0.5

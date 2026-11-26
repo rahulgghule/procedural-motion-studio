@@ -10,6 +10,8 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/700.css";
 import { createDocRuntime, createRuntime, getScene } from "@pms/engine";
 import { locate, normalizeProject, sceneLayout, totalDuration, type ProjectState } from "@pms/shared";
+import { loadCodeAssets } from "../library/codeRegistry";
+import { runSandbox } from "./sandbox";
 
 interface StudioHandle {
   ready: boolean;
@@ -17,6 +19,7 @@ interface StudioHandle {
   gpu?: string;
   duration?: number;
   renderFrame?: (t: number) => string;
+  sandbox?: typeof runSandbox;
 }
 declare global {
   interface Window {
@@ -26,6 +29,13 @@ declare global {
 
 async function main() {
   const q = new URLSearchParams(location.search);
+  if (q.get("sandbox") === "1") {
+    // Code-asset sandbox test (v0.5): the server calls window.__studio.sandbox({...}).
+    await loadCodeAssets().catch(() => undefined);
+    await document.fonts.ready;
+    window.__studio = { ready: true, gpu: "sandbox", sandbox: runSandbox };
+    return;
+  }
   const width = Number(q.get("w") ?? 1920);
   const height = Number(q.get("h") ?? 1080);
   const canvas = document.createElement("canvas");
@@ -38,6 +48,8 @@ async function main() {
     const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
     if (!res.ok) throw new Error(`Project ${projectId} not found`);
     const state = normalizeProject((await res.json()) as ProjectState);
+    // AI-made code assets (v0.5) must be loaded before the first frame, exactly as in the editor.
+    await loadCodeAssets().catch(() => undefined);
     // 2D text must be drawn with the real font before the first frame.
     await Promise.all([document.fonts.load("400 72px Inter"), document.fonts.load("700 72px Inter")]).catch(() => undefined);
     await document.fonts.ready;

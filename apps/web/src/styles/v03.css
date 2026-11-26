@@ -136,7 +136,7 @@ kbd {
 .rating-btn.on { background: var(--warning); border-color: var(--warning); color: #1a1405; font-weight: 600; }
 .btn.danger { color: var(--danger); }
 @media (max-width: 1100px) {
-  .review-detail { grid-template-columns: 1fr; overflow: auto; }
+  .review-detail { display: block; overflow-y: auto; }
   .review-side { border-left: 0; border-top: 1px solid var(--border-subtle); overflow: visible; }
   .review-main { overflow: visible; }
 }

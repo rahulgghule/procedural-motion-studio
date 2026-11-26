@@ -1,7 +1,8 @@
 import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { LibraryCreateSchema, LibraryEditSchema, LibraryReviewSchema } from "@pms/shared";
-import { createAsset, getAsset, listAssets, reviewAsset, saveThumbnail, thumbnailPath, updateAsset } from "../library/store";
+import { ingestCodeAsset, PipelineError } from "../ai/assetPipeline";
+import { createAsset, getAsset, getCodeAsset, listAssets, listCodeAssets, reviewAsset, saveThumbnail, setPhash, thumbnailPath, updateAsset } from "../library/store";
 
 /** Asset library + Asset Review API. */
 export async function libraryRoutes(app: FastifyInstance) {
@@ -12,6 +13,28 @@ export async function libraryRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { status?: string; q?: string; category?: string } }>("/api/library", async (req, reply) => {
     try { return await listAssets(req.query); } catch (e) { return fail(reply, e); }
+  });
+
+  /** v0.5: every non-rejected code asset (definition + code) for the editor and the render page. */
+  app.get("/api/library/code", async (_req, reply) => {
+    try { return await listCodeAssets(); } catch (e) { return fail(reply, e); }
+  });
+  /** Manual import of a code asset (same pipeline as AI-made ones: safety check, sandbox, review, similarity). */
+  app.post<{ Body: { draft?: unknown; prompt?: unknown } }>("/api/library/code", async (req, reply) => {
+    try {
+      return await ingestCodeAsset(req.body?.draft, { prompt: typeof req.body?.prompt === "string" ? req.body.prompt.slice(0, 2000) : "manual import" });
+    } catch (e) {
+      if (e instanceof PipelineError) return reply.code(422).send({ error: e.message, stage: e.stage });
+      return fail(reply, e);
+    }
+  });
+  app.get<{ Params: { id: string } }>("/api/library/:id/code", async (req, reply) => {
+    try { return await getCodeAsset(req.params.id); } catch (e) { return fail(reply, e); }
+  });
+  /** Perceptual hash of the thumbnail (computed in the browser), used by the similarity check. */
+  app.put<{ Params: { id: string }; Body: { phash?: unknown } }>("/api/library/:id/phash", async (req, reply) => {
+    if (typeof req.body?.phash !== "string") return reply.code(400).send({ error: "phash must be a string" });
+    try { await setPhash(req.params.id, req.body.phash); return { ok: true }; } catch (e) { return fail(reply, e); }
   });
 
   app.get<{ Params: { id: string } }>("/api/library/:id", async (req, reply) => {

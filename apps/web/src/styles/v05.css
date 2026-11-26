@@ -1,0 +1,53 @@
+/* v0.5: AI asset creation in Asset Review (job progress, Instruct AI, code, similar + compare). */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+
+.ai-create { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--bg-base); }
+.ai-create .chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.ai-create .chip-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.job-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--bg-panel); }
+.job-card.done { border-color: var(--success); }
+.job-card.error, .job-card.stopped { border-color: var(--warning); }
+.job-head { display: flex; align-items: center; gap: 6px; }
+.job-head b { flex: 1; }
+.job-card.done .job-head svg { color: var(--success); }
+.job-card.error .job-head svg, .job-card.stopped .job-head svg { color: var(--warning); }
+.job-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.job-steps li { display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.job-steps li svg { flex: none; margin-top: 2px; }
+.job-steps li.done svg { color: var(--success); }
+.job-steps li.error { color: var(--warning); }
+.job-steps li.running { color: var(--text-primary); }
+.job-steps em { display: block; font-style: normal; font-size: var(--fs-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+
+.code-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: var(--fs-sm); }
+.review-code { max-height: 420px; margin-top: 8px; }
+
+.similar-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subtle); }
+.similar-row:first-of-type { border-top: 0; }
+.similar-row .asset-thumb { width: 56px; flex: none; }
+.similar-text { flex: 1; min-width: 0; }
+.similar-text .asset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.compare-dialog { width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+.compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 10px; }
+.compare-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.compare-preview { aspect-ratio: 16 / 9; width: 100%; border-radius: var(--r-lg); overflow: hidden; }
+.compare-col .chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-diff { background: var(--accent-muted); color: var(--accent); }
+.compare-diff { margin-top: 10px; }
+.compare-diff summary { cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
+.compare-diff pre { max-height: 360px; overflow: auto; margin: 8px 0 0; padding: 8px; border-radius: var(--r-md); background: var(--bg-base); white-space: pre; font-size: 11px; }
+.diff-add { color: var(--success); background: rgba(61, 220, 132, 0.08); }
+.diff-del { color: var(--danger); background: rgba(255, 92, 92, 0.08); }
+.compare-actions { flex-wrap: wrap; }
+@media (max-width: 800px) { .compare-grid { grid-template-columns: 1fr; } }
+
+/* AI chat modes */
+.ai-modes { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); overflow-x: auto; }
+.ai-modes button { height: 22px; padding: 0 9px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--text-muted); font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
+.ai-modes button:hover { color: var(--text-primary); }
+.ai-modes button.on { background: var(--accent-muted); border-color: var(--accent); color: var(--text-primary); }
+.ai-msg .job-card { margin-top: 6px; }
+.error-boundary { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: var(--warning); }

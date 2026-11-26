@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { ChevronDown, ChevronsDownUp, Columns2, Maximize2, Minimize2, Rows2, X } from "lucide-react";
 import { useEditor } from "../editor/EditorContext";
 import { MAX_PANELS, PANEL_TYPES, type PanelNode, type PanelType, type SplitDir } from "./layoutTree";
@@ -99,7 +100,7 @@ export function PanelFrame(props: {
             {canClose && <button className="btn small-btn" onClick={() => api.close(panel.id)}><X size={12} /> Remove</button>}
           </div>
         ) : (
-          <def.Component />
+          <ErrorBoundary key={panel.type} label={def.label}><def.Component /></ErrorBoundary>
         )}
       </div>
     </section>

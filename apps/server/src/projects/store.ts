@@ -115,6 +115,12 @@ function writeScene(projectId: string, dir: string, s: SceneDoc) {
       mkdirSync(adir, { recursive: true });
       writeJson(join(adir, "manifest.json"), { ...m, copiedAt: new Date().toISOString() });
     }
+    // Code assets (v0.5): the scene keeps its own copy of the code it was made with.
+    const libCode = /^[a-z0-9-]{1,80}$/.test(a) ? join(libraryRoot(), a, "code.js") : "";
+    if (libCode && existsSync(libCode) && !existsSync(join(adir, "code.js"))) {
+      mkdirSync(adir, { recursive: true });
+      writeFileSync(join(adir, "code.js"), readFileSync(libCode, "utf8"), "utf8");
+    }
   }
   // Library assets: copy the library manifest (exact version used) into the scene.
   const refs = [s.background.library, s.camera.motion?.library, ...s.objects.map((o) => o.library)].filter(Boolean) as { id: string; version: string }[];
