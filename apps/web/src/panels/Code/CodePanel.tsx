@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Check, Copy, FileCode2 } from "lucide-react";
 import {
   backgroundCode, cameraCode, changedParams, componentName, getAssetDef, lightingCode, literal, objectCode, particlesCode,
-  projectModule, sceneFilePath, sceneModule, type ProjectState,
+  projectModule, sceneFilePath, sceneModule, type Params, type ProjectState,
 } from "@pms/shared";
 import { useEditor, type Selection } from "../../editor/EditorContext";
 import { useLibrary } from "../../library/LibraryContext";
@@ -11,7 +11,7 @@ import { implementationSource } from "./implSource";
 interface Doc { key: string; label: string; path: string; code: string; note?: string }
 
 /** Code files for the current selection (see codegen.ts for the module tree). */
-function docsFor(sel: Selection, state: ProjectState, lib: ReturnType<typeof useLibrary>, draft?: Record<string, unknown>): { title: string; docs: Doc[] } {
+function docsFor(sel: Selection, state: ProjectState, lib: ReturnType<typeof useLibrary>, draft?: Params): { title: string; docs: Doc[] } {
   const impl = (asset: string, category: string): Doc[] => {
     const src = implementationSource(asset, category);
     return src ? [{ key: "impl", label: `${componentName(asset)} (code asset)`, path: src.path, code: src.code, note: "Engine implementation: the code that draws this asset. Read-only." }] : [];

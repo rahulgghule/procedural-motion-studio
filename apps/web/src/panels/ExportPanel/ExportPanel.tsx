@@ -3,9 +3,11 @@ import { ENCODERS, FPS_OPTIONS, QUALITY_PRESETS, RESOLUTIONS, frameSize, type Ou
 import { api } from "../../api/client";
 import { exportWindow, useEditor, type ExportRange } from "../../editor/EditorContext";
 import { formatDuration } from "../../lib/timecode";
+import { exportEta } from "../../lib/eta";
 import { setOutput } from "../../project/ops";
 import { useProject } from "../../project/ProjectContext";
 import { Segmented } from "../../ui/Segmented";
+import { useToast } from "../../ui/Toast";
 
 const ENCODER_LABEL: Record<string, string> = { auto: "Auto (GPU if available)", nvenc: "NVIDIA NVENC (GPU)", cpu: "CPU · libx264" };
 const RES_LABEL: Record<string, string> = { "720p": "720p HD", "1080p": "1080p Full HD", "1440p": "1440p 2K", "2160p": "2160p 4K" };
@@ -15,6 +17,7 @@ const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export function ExportPanel() {
   const ed = useEditor();
   const store = useProject();
+  const toast = useToast();
   const s = ed.project;
   const { job, busy, error } = ed.exp;
   if (!s) return <div className="panel-scroll" />;
@@ -105,7 +108,7 @@ export function ExportPanel() {
         <div className="muted">{frames} frames · H.264{s.project.audio.length ? " + AAC" : ""} · MP4</div>
       </div>
       <button className="btn primary block" disabled={busy || span <= 0} onClick={() => void ed.actions.exportVideo()}>
-        {busy ? `Exporting… ${pct}%` : win ? (win.from === win.to ? `Export scene ${win.from + 1}` : `Export scenes ${win.from + 1}–${win.to + 1}`) : "Export video"}
+        {busy ? `Exporting… ${pct}%${exportEta(job) ? ` · ${exportEta(job)}` : ""}` : win ? (win.from === win.to ? `Export scene ${win.from + 1}` : `Export scenes ${win.from + 1}–${win.to + 1}`) : "Export video"}
       </button>
       {error && <div className="notice danger"><TriangleAlert size={14} />{error}</div>}
 
@@ -117,6 +120,7 @@ export function ExportPanel() {
             {job.status === "done" ? "Done" : job.status === "error" ? "Failed" : job.status === "encoding" ? "Finishing encode…"
               : job.status === "queued" ? "Queued…" : `Frame ${job.frame} / ${job.totalFrames}`}
             {" · "}{formatDuration(elapsed)}{rate > 0 && job.status !== "done" ? ` · ${rate.toFixed(1)} fps` : ""}
+            {busy && exportEta(job) ? <b className="eta">{` · ${exportEta(job)}`}</b> : null}
           </div>
           {job.status === "error" && <div className="notice danger selectable">{job.error}</div>}
           {job.status === "done" && job.outputPath && (
@@ -124,7 +128,7 @@ export function ExportPanel() {
               <div className="result-head"><CheckCircle2 size={14} /> {job.outputPath.split(/[\\/]/).pop()}</div>
               <div className="mono small selectable export-path" title={job.outputPath}>{job.outputPath}</div>
               <div className="muted small">Encoder: {job.encoderUsed}</div>
-              <button className="btn" onClick={() => void api.openFolder(job.outputPath!)}><FolderOpen size={14} strokeWidth={1.75} /> Show in folder</button>
+              <button className="btn" onClick={() => void api.openFolder(job.outputPath!).catch((e: Error) => toast.show(`Could not open the folder: ${e.message}`, "error"))}><FolderOpen size={14} strokeWidth={1.75} /> Show in folder</button>
             </div>
           )}
         </div>

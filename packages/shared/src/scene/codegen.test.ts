@@ -36,7 +36,7 @@ describe("source code view", () => {
     expect(m.code).toContain(`background: ${componentName(sc.background.asset)}(`);
     if (sc.camera.motion) expect(m.code).toContain(`motion: ${componentName(sc.camera.motion.asset)}(`);
     // Balanced brackets = well-formed module text.
-    for (const [a, b] of [["(", ")"], ["{", "}"], ["[", "]"]]) expect(m.code.split(a).length).toBe(m.code.split(b).length);
+    for (const [a, b] of [["(", ")"], ["{", "}"], ["[", "]"]] as const) expect(m.code.split(a).length).toBe(m.code.split(b).length);
   });
   it("literals: identifiers unquoted, numbers rounded, short values inline", () => {
     expect(literal({ a: 1.234567, "b-c": [1, 2] })).toBe('{ a: 1.2346, "b-c": [1, 2] }');

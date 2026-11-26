@@ -1,0 +1,87 @@
+import type { FastifyInstance, FastifyReply } from "fastify";
+import { AiModelInputSchema, AiRunSchema, AiSettingsSchema, PROVIDER_INFO, type AiSettings } from "@pms/shared";
+import { ollamaModels, ollamaPull } from "../ai/providers";
+import { benchmarkModel, runTask, testModel } from "../ai/router";
+import {
+  createModel, deleteModel, getModel, getSettings, listModels, saveSettings, setModelKey, updateModel, usageRows, usageSummary,
+} from "../ai/store";
+
+/** Model router API: registry, write-only keys, settings, test/benchmark, runs and usage. Keys never appear in responses. */
+export async function aiRoutes(app: FastifyInstance) {
+  const fail = (reply: FastifyReply, e: unknown) => reply.code(/database/i.test((e as Error).message) ? 503 : 400).send({ error: (e as Error).message });
+  const issues = (e: { issues: { path: (string | number)[]; message: string }[] }) => e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+
+  app.get("/api/ai/models", async (_req, reply) => { try { return await listModels(); } catch (e) { return fail(reply, e); } });
+
+  app.post("/api/ai/models", async (req, reply) => {
+    const p = AiModelInputSchema.safeParse(req.body);
+    if (!p.success) return reply.code(400).send({ error: issues(p.error) });
+    try { return await createModel(p.data); } catch (e) { return fail(reply, e); }
+  });
+
+  app.put<{ Params: { id: string } }>("/api/ai/models/:id", async (req, reply) => {
+    const p = AiModelInputSchema.safeParse(req.body);
+    if (!p.success) return reply.code(400).send({ error: issues(p.error) });
+    try { return await updateModel(req.params.id, p.data); } catch (e) { return fail(reply, e); }
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/ai/models/:id", async (req, reply) => {
+    try { await deleteModel(req.params.id); return { ok: true }; } catch (e) { return fail(reply, e); }
+  });
+
+  /** Write-only API key (stored encrypted; "" removes it). */
+  app.put<{ Params: { id: string }; Body: { apiKey?: unknown } }>("/api/ai/models/:id/key", async (req, reply) => {
+    if (typeof req.body?.apiKey !== "string" || req.body.apiKey.length > 500) return reply.code(400).send({ error: "apiKey must be a string" });
+    try {
+      if (!(await getModel(req.params.id))) return reply.code(404).send({ error: "Model not found" });
+      await setModelKey(req.params.id, req.body.apiKey);
+      return { ok: true, hasKey: !!req.body.apiKey.trim() };
+    } catch (e) { return fail(reply, e); }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/ai/models/:id/test", async (req, reply) => {
+    try { return await testModel(req.params.id); } catch (e) { return fail(reply, e); }
+  });
+  app.post<{ Params: { id: string } }>("/api/ai/models/:id/benchmark", async (req, reply) => {
+    try { return await benchmarkModel(req.params.id); } catch (e) { return fail(reply, e); }
+  });
+
+  /** Auto-detect models installed in Ollama, and pull new ones. */
+  app.get<{ Querystring: { baseUrl?: string } }>("/api/ai/ollama/models", async (req, reply) => {
+    try { return { models: await ollamaModels(req.query.baseUrl || PROVIDER_INFO.ollama.baseUrl) }; } catch (e) { return reply.code(200).send({ models: [], error: (e as Error).message }); }
+  });
+  app.post<{ Body: { name?: unknown; baseUrl?: unknown } }>("/api/ai/ollama/pull", async (req, reply) => {
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!/^[\w.:/-]{1,120}$/.test(name)) return reply.code(400).send({ error: "Invalid model name" });
+    try { await ollamaPull(typeof req.body?.baseUrl === "string" && req.body.baseUrl ? req.body.baseUrl : PROVIDER_INFO.ollama.baseUrl, name); return { ok: true }; }
+    catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/ai/settings", async (_req, reply) => { try { return await getSettings(); } catch (e) { return fail(reply, e); } });
+  app.put("/api/ai/settings", async (req, reply) => {
+    const p = AiSettingsSchema.safeParse(req.body);
+    if (!p.success) return reply.code(400).send({ error: issues(p.error) });
+    try { return await saveSettings(p.data as AiSettings); } catch (e) { return fail(reply, e); }
+  });
+
+  /** Run one task through the router. A stop (limit, offline, budget…) is a normal 200 reply with ok:false. */
+  app.post("/api/ai/run", async (req, reply) => {
+    const p = AiRunSchema.safeParse(req.body);
+    if (!p.success) return reply.code(400).send({ error: issues(p.error) });
+    try { return await runTask(p.data); } catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/ai/usage/summary", async (_req, reply) => { try { return await usageSummary(); } catch (e) { return fail(reply, e); } });
+  app.get<{ Querystring: { limit?: string } }>("/api/ai/usage", async (req, reply) => {
+    try { return await usageRows(Number(req.query.limit) || 100); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/ai/usage.csv", async (_req, reply) => {
+    try {
+      const rows = await usageRows(5000);
+      const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+      const head = ["id", "time", "project", "task", "provider", "model_id", "model", "input", "output", "cached", "cost_usd", "billed", "latency_ms", "status", "error"];
+      const lines = rows.map((r) => [r.id, r.createdAt, r.projectId, r.task, r.provider, r.modelId, r.model, r.input, r.output, r.cached, r.costUsd.toFixed(6), r.billed, r.latencyMs, r.status, r.error].map(esc).join(","));
+      return reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="ai-usage.csv"').send([head.join(","), ...lines].join("\n"));
+    } catch (e) { return fail(reply, e); }
+  });
+}

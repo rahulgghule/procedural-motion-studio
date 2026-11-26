@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { join, relative, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { exportVideo, type ExportTarget } from "@pms/rendering";
 import { ExportRequestSchema, clipAudioToWindow, frameSize, sceneLayout, sceneRangeWindow, slugify, totalDuration, type ExportJob } from "@pms/shared";
 import { config, paths } from "../config";
-import { projectDir, projectFile, readProject } from "../projects/store";
+import { listProjects, projectDir, projectFile, readProject } from "../projects/store";
 import { ensureExportDir, pickFolder } from "../system/folderPicker";
 
 const jobs = new Map<string, ExportJob>();
@@ -103,13 +104,26 @@ export async function exportRoutes(app: FastifyInstance) {
     return job ?? reply.code(404).send({ error: "Job not found" });
   });
 
-  /** Opens Windows Explorer with the file selected. Only exported files (or studio-data/renders) are allowed. */
+  /**
+   * Opens Windows Explorer with the exported video selected. Allowed: an existing .mp4 inside
+   * studio-data/renders, a project's renders/ folder or a project's export location (survives
+   * server restarts), or a file exported in this session.
+   */
   app.post<{ Body: { path?: string } }>("/api/open-folder", async (request, reply) => {
-    const target = resolve(String(request.body?.path ?? ""));
-    const rel = relative(paths.renders, target);
-    const inRenders = !!request.body?.path && !rel.startsWith("..") && resolve(paths.renders, rel) === target;
-    if (!inRenders && !exported.has(target)) return reply.code(400).send({ error: "Only exported videos can be shown" });
-    spawn("explorer.exe", [`/select,${target}`], { detached: true, stdio: "ignore" }).unref();
+    const raw = String(request.body?.path ?? "");
+    if (!raw) return reply.code(400).send({ error: "No file given" });
+    const target = resolve(raw);
+    const inside = (dir: string) => { const rel = relative(resolve(dir), target); return !!rel && !rel.startsWith("..") && !isAbsolute(rel); };
+    const roots = [paths.renders];
+    for (const p of listProjects()) {
+      roots.push(join(projectDir(p.id), "renders"));
+      try { const dir = readProject(p.id).project.output.exportDir; if (dir) roots.push(dir); } catch { /* unreadable project */ }
+    }
+    const allowed = exported.has(target) || (/\.mp4$/i.test(target) && roots.some(inside));
+    if (!allowed) return reply.code(400).send({ error: "Only exported videos can be shown" });
+    if (!existsSync(target)) return reply.code(404).send({ error: "The file is not there any more (moved or deleted)" });
+    // Explorer needs /select,"path" with the quotes around the path only (paths here contain spaces).
+    spawn("explorer.exe", [`/select,"${target}"`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
     return { ok: true };
   });
 

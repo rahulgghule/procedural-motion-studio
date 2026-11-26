@@ -58,12 +58,13 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.3.0**: Asset library + Asset Review, code assets, 2D/3D layers, camera moves as code, Scene panel (2026-11-26) |
+| **Current version** | **v0.4.0 (in progress)**: Model router + Settings + usage tracking. Code built and tested; release waits for the AI setup on this PC (see v0.4 state) |
 | **v0.3 state** | ✅ Released 2026-11-26 (tag `v0.3`, pushed, backed up) |
-| **Next version** | **v0.4**: Model router + Settings + usage tracking (§14) |
+| **v0.4 state** | 🟡 Built: registry, encrypted keys, providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI), router with stop-and-ask, usage log + dashboard + budgets, Settings screen, top-bar Master toggle and usage chip, working AI chat. Typecheck clean, 63 tests, browser run. **Blocked on the owner:** install Ollama + `qwen3:8b`, add a Gemini API key, sign in the Claude CLI once (`claude` → `/login`); then run the "Done when" check and release |
+| **Next version** | **v0.5**: Agents + asset creation (§14) |
 | **Last stable tag** | `v0.3` (2026-11-26) · earlier: `v0.2`, `v0.1` |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
-| **Last updated** | 2026-11-26 (v0.3 corrections: Extral Studio, Source code tab, scene-range export) |
+| **Last updated** | 2026-11-26 (v0.4 build) |
 
 ---
 
@@ -222,6 +223,17 @@ Automating Youtube/
 | Demo robot (camera-move preview subject) | `packages/engine/src/assets/robot.ts`, def in `packages/shared/src/scene/assets.ts` (`robot`), used by `apps/web/src/library/previewDoc.ts` |
 | Per-user UI preferences (preview backgrounds, Inspector tab) | `apps/web/src/ui/prefs.ts` (`usePref`, localStorage, guarded), `apps/web/src/ui/BgControl.tsx` |
 | Category dropdown (library + review) | `apps/web/src/panels/Library/AssetsPanel.tsx` (`CategorySelect`, `categoryOptions`) |
+| AI types, settings, tasks (shared) | `packages/shared/src/ai.ts` (`PROVIDER_INFO`, `AI_TASKS`, `DEFAULT_AI_SETTINGS`, `AiRunSchema`) |
+| AI providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI) | `apps/server/src/ai/providers.ts` |
+| Model router (routing, limits, budgets, stop-and-ask, test, benchmark) | `apps/server/src/ai/router.ts` |
+| AI registry, settings, usage log (DB) | `apps/server/src/ai/store.ts`, `db/migrations/003_ai.sql` |
+| API key encryption (AES-256-GCM) | `apps/server/src/ai/secrets.ts` (key file `studio-data/secrets/master.key`) |
+| AI API routes | `apps/server/src/routes/ai.ts` (`/api/ai/*`) |
+| AI state in the app + stop-and-ask dialog | `apps/web/src/ai/AiContext.tsx` (`useAi`, `run`) |
+| Settings workspace tab (Models, Task routing, Budgets, Usage, planned sections) | `apps/web/src/workspaces/SettingsPage.tsx`, `apps/web/src/styles/v04.css` |
+| Top-bar Master toggle + usage chip | `apps/web/src/layout/TopBar.tsx` (`MasterToggle`, `UsageChip`) |
+| Export time left | `apps/web/src/lib/eta.ts` (`exportEta`) |
+| AI chat panel | `apps/web/src/panels/Placeholder/AiPanel.tsx` |
 | Export one scene / a scene range | `packages/shared/src/scene/timeline.ts` (`sceneRangeWindow`, `clipAudioToWindow`), `ExportRequestSchema.scenes`, `apps/server/src/routes/exportJobs.ts`, `apps/web/src/render/main.ts` (`from`/`to`), Export panel Range group |
 | Audio preview playback | `apps/web/src/editor/audioPreview.ts` |
 | Viewport: picking (2D first), 3D + 2D gizmos (G/R/S), camera preview (0), full-screen preview, camera drag/zoom, drop assets, right-click | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
@@ -368,6 +380,8 @@ code/project.ts              the project as code: entry module that imports ever
 code/scenes/NN-name.ts       one module per scene: imports the code assets it uses (same text as the Source code tab)
 ```
 
+- **AI tables** (`003_ai.sql`): `ai_models(id, name, provider, model_id, base_url, price_in/out per 1M, rpm, rpd, private, enabled, caps, status, bench)`, `ai_secrets(model_id, ciphertext, iv, tag)` (AES-256-GCM; key file `studio-data/secrets/master.key`, never in Git), `ai_settings(key 'router' → AiSettings)`, `ai_usage(created_at, project_id, scene_id, agent, task, provider, model_id, model, input/output/cached tokens, cost_usd, billed, latency_ms, status ok|error|stopped, error)`. `billed = false` for subscription/free calls: `cost_usd` is then the API-equivalent estimate.
+- **Claude CLI sandbox:** `studio-data/ai-sandbox/` is the empty working folder for headless Claude calls (no tools, no MCP, no project files).
 - **Source code view:** `project.ts` → `scenes/NN-name.ts` → `@extral/assets/<id>` components (Earth, Text, Dolly, …). Generated from the scene files by `codegen.ts`; the scene files stay the source of truth. Only changed params are written. The Source code tab also shows the real engine implementation of the selected asset.
 
 - **Keyframe:** `{ t (scene-local s), v [x,y,z], ease: linear|easeIn|easeOut|easeInOut|step }`. The ease shapes the segment to the next key.
@@ -388,7 +402,7 @@ Run these from `procedural-motion-studio/`.
 | Install | `pnpm install` |
 | Run (dev) | `pnpm dev` → UI http://localhost:5173 , API http://localhost:4310 |
 | Launch like an app | desktop shortcut **Extral Studio** (`scripts/start-studio.ps1`) |
-| Typecheck all | `pnpm typecheck` |
+| Typecheck all | `pnpm typecheck` (never add `-s`: silent mode hides the compiler errors; `pnpm -r --no-bail typecheck` shows every package) |
 | Unit tests (shared, engine, rendering, web) | `pnpm test` |
 | Determinism test (needs `pnpm dev` running) | `pnpm test:determinism` |
 | Set up database (owner, once) | `powershell -ExecutionPolicy Bypass -File scripts\setup-db.ps1` |
@@ -471,13 +485,15 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 
 **Done when:** you review, rate and approve assets and use them in scenes; editing a scene copy never changes the original. ✅ Verified 2026-11-26: built-ins seeded with thumbnails; a promoted asset approved with a rating; a rejection without a reason refused (400), with a reason accepted; 2D text added, moved with the 2D gizmo, rendered over a dollying Earth; camera orbit by drag; camera preview, maximize and the shortcuts page; a 720p NVENC export written to a chosen export folder with the 2D text in the frame.
 
-### v0.4: Model router + Settings + usage tracking ⬜
-- [ ] Settings → Models tab (SPEC §9.5) in Simple mode; model registry (offline + API), test connection, benchmark
-- [ ] **Master toggle** (Qwen 3 8B via Ollama ⇄ Gemini Flash), one click in the top bar
-- [ ] **Claude via subscription** provider (headless Claude Code CLI, `--model opus`, JSON usage, no tools)
-- [ ] Stop-and-ask on failure or limit (Switch & continue / Wait / Cancel)
-- [ ] Token and cost log per call; usage dashboard; budgets and warnings; encrypted key storage
-- [ ] Per-task routing slots in code (all → Master); full Settings screen structure
+### v0.4: Model router + Settings + usage tracking 🟡 (built 2026-11-26; release after the AI setup on this PC)
+- [x] Settings → Models tab (SPEC §9.5) in Simple mode; model registry (offline + API, Ollama auto-detect + download), test connection, benchmark (3 standard tasks: tokens/s, time, JSON validity)
+- [x] **Master toggle** (Qwen 3 8B via Ollama ⇄ Gemini Flash), one click in the top bar
+- [x] **Claude via subscription** provider (headless Claude Code CLI, `--model opus`, JSON usage, no tools, no MCP, clean environment, empty sandbox folder)
+- [x] Stop-and-ask on failure or limit (Switch & continue / Wait / Cancel); approval gate "Ask before every Claude call"
+- [x] Token and cost log per call; usage dashboard (today/7 days/month/all, 14-day chart, by model/task/project, recent calls, CSV); daily/monthly budgets with a warning threshold; per-model free-tier limits; encrypted key storage
+- [x] Per-task routing slots in code (all → Master, asset creation → Creative; Advanced table to change them); full Settings screen structure (later sections listed with their version)
+- [x] AI chat panel works through the router (task "chat")
+- [ ] Claude via API key provider (official Anthropic SDK): later, when needed
 
 **Done when:** both Master options and Claude answer a test call, usage shows tokens and cost, and a forced limit triggers stop-and-ask.
 
@@ -530,6 +546,9 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 | 2026-11-26 | The project is shown as a tree of TypeScript modules (project → scenes → code assets), generated from the scene files and written to `code/` on save. Read-only for now; editing code by prompt comes with the agents (v0.5) |
 | 2026-11-26 | Camera moves are previewed on the demo robot (code model from the owner's demo), not on Earth |
 | 2026-11-26 | Preview backgrounds (Asset preview: scene or flat colour; viewport: flat colour) are display-only per-user preferences and never change the export |
+| 2026-11-26 | AI failures never auto-switch: the router stops and asks (Switch & continue / Wait / Cancel). Switching a Master side flips the top-bar toggle |
+| 2026-11-26 | AI budgets count money actually billed; subscription (Claude CLI) and free calls are logged with an API-equivalent estimate but don't use the budget |
+| 2026-11-26 | The Claude CLI provider runs with no tools, no MCP and a clean environment in an empty sandbox folder, so it can only return text |
 | 2026-11-26 | Export ranges render a window of the same timeline (scene order, timing and transitions unchanged); audio is re-timed to the window |
 
 ## 16. Known issues
@@ -543,6 +562,7 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 - **Timeline:** always fit-to-width (no zoom/scroll yet; planned v0.9). Key rows show only the selected object or camera.
 - **Undo history** lives in memory (lost on reload); saved scene history snapshots remain.
 - **Library items are presets** of built-in code assets. New code modules (and the similarity check) come with AI asset generation in v0.5. There's no asset delete yet (reject instead).
+- **AI setup on this PC:** Ollama is not installed, Gemini has no key, and the standalone Claude CLI is not signed in (the desktop app uses its own login). Until then every AI call stops and asks. Test calls from development are in the usage log.
 - **Source code tab** is read-only and generated; `@extral/studio` / `@extral/assets` are names used in the code view, not published packages yet.
 - **Desktop shortcut** keeps its old name "Motion Studio" until `scripts/create-desktop-shortcut.ps1` is run again (it now creates "Extral Studio").
 - **Compact panel mode** unmounts panel content while too small (a Viewport rebuilds its preview when enlarged).
@@ -577,3 +597,17 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Glass shortcuts panel with 2–4 columns; export of one scene or a range (audio re-timed)
   - Fixed: a lost backslash in the implementation extractor (helpers were missing from the code view)
   - Tested: typecheck, 60 unit tests; browser: robot preview, code tab for none/scene/layer/asset, flat backgrounds, shortcuts columns, a scenes 2–3 export (35 frames = 3.5 s at 10 fps, checked with ffprobe)
+- **2026-11-26 (v0.3 release + v0.4 build):**
+  - Released v0.3: commit, tag `v0.3`, push, `pnpm backup`
+  - v0.4: shared AI types; DB migration 003 (models, encrypted keys, settings, usage); providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI); router with approval gate, free-tier limits, budgets and stop-and-ask; test + benchmark; usage summary + CSV
+  - Web: AI context + stop-and-ask dialog, Settings screen (Models, Task routing, Budgets, Usage, planned sections), top-bar Master toggle + usage chip + Settings (Ctrl+,), working AI chat
+  - Fixed: `pnpm -s typecheck` had been hiding two type errors since v0.3 (now fixed; always run typecheck without `-s`); the AI chat crashed on an effect that returned a Promise (`scrollIntoView`); a reserved SQL alias (`month`); top bar crowding at ~1024 px
+  - Tested: typecheck clean, 63 unit tests; browser: Ollama offline → stop-and-ask → Switch to Gemini (toggle flips) → no key → stop-and-ask → Cancel keeps the message; forced limit (Gemini 1/day) → stop-and-ask; Settings and Usage render
+  - **Next:** owner installs Ollama + qwen3:8b, adds a Gemini key, runs `claude` → `/login`; then verify "Done when" and release v0.4
+- **2026-11-26 (v0.4 owner feedback):**
+  - Fixed: File / Edit / View / Help and the project menu showed nothing. Cause: `.tb-left { overflow: hidden }` (added in the v0.3 corrections) clipped every dropdown. Removed; the project name now shrinks with an ellipsis instead
+  - Top bar: the app name "Extral Studio" as text instead of the logo (logo stays on the splash and About); Export button removed (File → Export, Ctrl+E, Export panel)
+  - Settings is now a workspace tab next to Plan / Edit / Assets / Review / Render (Ctrl+, and the usage chip switch to it)
+  - Settings redesigned: grouped side navigation with icons, Master options as two tiles, model cards with status, switches, budget meters, usage stat cards and breakdown bars, cleaner Add/Edit model dialog
+  - Export shows the estimated time left (Export panel, its button and the status bar), from the frame rate so far
+  - Ollama download running in the Terminal panel ("Ollama install" tab) with live progress

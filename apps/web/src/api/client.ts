@@ -1,4 +1,7 @@
-import type { ExportJob, ExportRequest, HealthStatus, LibraryAsset, Params, ProjectState, ProjectSummary, SceneDoc } from "@pms/shared";
+import type {
+  AiModel, AiModelInput, AiRunRequest, AiRunResult, AiSettings, AiUsageRow, AiUsageSummary, Benchmark, ExportJob, ExportRequest, HealthStatus,
+  LibraryAsset, ModelStatus, Params, ProjectState, ProjectSummary, SceneDoc,
+} from "@pms/shared";
 
 /** All calls go to the local Fastify server through the Vite /api proxy. */
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -19,6 +22,22 @@ export interface UploadedAudio {
 }
 
 export const api = {
+  // ---- AI model router (v0.4). Keys are write-only: the server never returns them. ----
+  aiModels: () => call<AiModel[]>("/api/ai/models"),
+  aiCreateModel: (m: AiModelInput) => call<AiModel>("/api/ai/models", { method: "POST", body: JSON.stringify(m) }),
+  aiUpdateModel: (id: string, m: AiModelInput) => call<AiModel>(`/api/ai/models/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(m) }),
+  aiDeleteModel: (id: string) => call<{ ok: true }>(`/api/ai/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  aiSetKey: (id: string, apiKey: string) => call<{ ok: true; hasKey: boolean }>(`/api/ai/models/${encodeURIComponent(id)}/key`, { method: "PUT", body: JSON.stringify({ apiKey }) }),
+  aiTest: (id: string) => call<ModelStatus>(`/api/ai/models/${encodeURIComponent(id)}/test`, { method: "POST", body: "{}" }),
+  aiBenchmark: (id: string) => call<Benchmark>(`/api/ai/models/${encodeURIComponent(id)}/benchmark`, { method: "POST", body: "{}" }),
+  aiOllamaModels: (baseUrl?: string) => call<{ models: { name: string; size: number }[]; error?: string }>(`/api/ai/ollama/models${baseUrl ? `?baseUrl=${encodeURIComponent(baseUrl)}` : ""}`),
+  aiOllamaPull: (name: string, baseUrl?: string) => call<{ ok: true }>("/api/ai/ollama/pull", { method: "POST", body: JSON.stringify({ name, baseUrl }) }),
+  aiSettings: () => call<AiSettings>("/api/ai/settings"),
+  aiSaveSettings: (s: AiSettings) => call<AiSettings>("/api/ai/settings", { method: "PUT", body: JSON.stringify(s) }),
+  aiRun: (r: AiRunRequest) => call<AiRunResult>("/api/ai/run", { method: "POST", body: JSON.stringify(r) }),
+  aiUsageSummary: () => call<AiUsageSummary>("/api/ai/usage/summary"),
+  aiUsage: (limit = 100) => call<AiUsageRow[]>(`/api/ai/usage?limit=${limit}`),
+
   health: () => call<HealthStatus>("/api/health"),
   startExport: (req: ExportRequest) => call<ExportJob>("/api/export", { method: "POST", body: JSON.stringify(req) }),
   exportJob: (id: string) => call<ExportJob>(`/api/export/${id}`),

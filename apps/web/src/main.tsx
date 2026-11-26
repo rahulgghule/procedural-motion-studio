@@ -8,6 +8,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/editor.css";
 import "./styles/v03.css";
+import "./styles/v04.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

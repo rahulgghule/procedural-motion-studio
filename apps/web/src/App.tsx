@@ -7,6 +7,8 @@ import { useLayout } from "./dock/useLayout";
 import { EditorProvider, useEditor } from "./editor/EditorContext";
 import { LibraryProvider, useLibrary } from "./library/LibraryContext";
 import { ShortcutsPage } from "./layout/ShortcutsPage";
+import { AiProvider, useAi } from "./ai/AiContext";
+import { SettingsPage } from "./workspaces/SettingsPage";
 import { AssetReviewPage } from "./workspaces/AssetReviewPage";
 import { Splash } from "./layout/Splash";
 import { StatusBar } from "./layout/StatusBar";
@@ -17,6 +19,7 @@ import { DialogProvider } from "./ui/Dialog";
 import { ToastProvider } from "./ui/Toast";
 import { useTheme } from "./ui/theme";
 import { ComingSoon } from "./workspaces/ComingSoon";
+import { exportEta } from "./lib/eta";
 
 export function App() {
   const [health, setHealth] = useState<HealthStatus>();
@@ -63,9 +66,11 @@ export function App() {
           <Splash health={health} visible={splash} error={healthError} />
           <ProjectProvider>
             <LibraryProvider>
-              <EditorProvider health={health}>
-                <Shell health={health} />
-              </EditorProvider>
+              <AiProvider>
+                <EditorProvider health={health}>
+                  <Shell health={health} />
+                </EditorProvider>
+              </AiProvider>
             </LibraryProvider>
           </ProjectProvider>
         </ContextMenuProvider>
@@ -81,13 +86,34 @@ function Shell({ health }: { health?: HealthStatus }) {
   const [workspace, setWorkspace] = useState<WorkspaceId>("edit");
   const job = ed.exp.job;
   const pct = job ? Math.round((job.frame / job.totalFrames) * 100) : 0;
-  const jobText = ed.exp.busy ? `Exporting… ${pct}%` : job?.status === "done" ? "Export finished" : job?.status === "error" ? "Export failed" : "Ready";
+  const eta = ed.exp.busy ? exportEta(job) : null;
+  const jobText = ed.exp.busy ? `Exporting… ${pct}%${eta ? ` · ${eta}` : ""}` : job?.status === "done" ? "Export finished" : job?.status === "error" ? "Export failed" : "Ready";
+  const [settingsSection, setSettingsSection] = useState("models");
   const saveText = store.saving ? "Saving…" : store.dirty ? "Unsaved changes" : store.state ? "All changes saved" : "";
   const ws = WORKSPACES.find((w) => w.id === workspace);
   const library = useLibrary();
   const reviewCount = library.assets.filter((a) => a.status === "review").length;
   const activeId = ed.activePanel?.id;
   const toggleMax = layout.toggleMaximize;
+  const ai = useAi();
+  const openSettings = ai.openSettings;
+  // Settings is a workspace tab. Anything that asks for Settings (Ctrl+, the File menu, the usage chip, the
+  // stop-and-ask dialog) switches to that tab and section.
+  const requested = ai.settingsOpen;
+  const clearRequest = ai.closeSettings;
+  useEffect(() => {
+    if (!requested) return;
+    setSettingsSection(requested);
+    setWorkspace("settings");
+    clearRequest();
+  }, [requested, clearRequest]);
+
+  // Ctrl+, opens Settings (as in most desktop apps).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === ",") { e.preventDefault(); openSettings(); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openSettings]);
 
   // Ctrl+Space: maximize / restore the active panel (Blender style).
   useEffect(() => {
@@ -104,9 +130,11 @@ function Shell({ health }: { health?: HealthStatus }) {
 
   return (
     <div className="app">
-      <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout} reviewCount={reviewCount}
-        onExport={() => { setWorkspace("edit"); void ed.actions.exportVideo(); }} exportBusy={ed.exp.busy} exportPct={pct} />
-      {workspace === "edit" ? <DockArea api={layout} /> : workspace === "assets" ? <AssetReviewPage /> : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
+      <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout} reviewCount={reviewCount} />
+      {workspace === "edit" ? <DockArea api={layout} />
+        : workspace === "assets" ? <AssetReviewPage />
+        : workspace === "settings" ? <SettingsPage section={settingsSection} onSection={setSettingsSection} />
+        : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
       {ed.shortcutsOpen && <ShortcutsPage onClose={() => ed.setShortcutsOpen(false)} />}
       <StatusBar health={health} jobText={jobText} saveText={saveText} dirty={store.dirty}
         panels={workspace === "edit" ? countPanels(layout.layout) : undefined} />

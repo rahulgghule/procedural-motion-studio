@@ -1,18 +1,19 @@
-import { Maximize, Redo2, Sparkles, Undo2, Upload } from "lucide-react";
+import { Activity, Cloud, Cpu, Maximize, Redo2, Undo2 } from "lucide-react";
+import { useAi } from "../ai/AiContext";
 import type { LayoutApi } from "../dock/useLayout";
 import { useProject } from "../project/ProjectContext";
-import { BrandLogo } from "../ui/Icon";
 import { LayoutMenu } from "./LayoutMenu";
 import { MenuBar } from "./MenuBar";
 import { ProjectMenu } from "./ProjectMenu";
 
-export type WorkspaceId = "plan" | "edit" | "assets" | "review" | "render";
+export type WorkspaceId = "plan" | "edit" | "assets" | "review" | "render" | "settings";
 export const WORKSPACES: { id: WorkspaceId; label: string; arrives?: string }[] = [
   { id: "plan", label: "Plan", arrives: "v0.6" },
   { id: "edit", label: "Edit" },
   { id: "assets", label: "Assets" },
   { id: "review", label: "Review", arrives: "v0.7" },
   { id: "render", label: "Render", arrives: "v0.6" },
+  { id: "settings", label: "Settings" },
 ];
 
 export function toggleFullscreen() {
@@ -21,23 +22,20 @@ export function toggleFullscreen() {
 }
 
 /**
- * Top bar. Left = logo, menu bar, project. Centre = workspace tabs.
- * Right = undo/redo, layouts, AI status, full screen | Export.
+ * Top bar. Left = app name, menu bar, project. Centre = workspace tabs (incl. Settings).
+ * Right = undo/redo, layouts, Master toggle, AI usage, full screen. Export lives in File, Ctrl+E and the Export panel.
  */
 export function TopBar(props: {
   workspace: WorkspaceId;
   onWorkspace: (w: WorkspaceId) => void;
   layout: LayoutApi;
   reviewCount?: number;
-  onExport: () => void;
-  exportBusy: boolean;
-  exportPct: number;
 }) {
   const store = useProject();
   return (
     <header className="topbar">
       <div className="tb-left">
-        <BrandLogo className="tb-logo" />
+        <span className="tb-app" title="Extral Studio">Extral <span>Studio</span></span>
         <MenuBar layout={props.layout} />
         <span className="tb-divider" />
         <ProjectMenu />
@@ -58,17 +56,43 @@ export function TopBar(props: {
         <button className="tb-icon" title="Redo (Ctrl+Y)" disabled={!store.canRedo} onClick={store.redo}><Redo2 size={16} strokeWidth={1.75} /></button>
         <span className="tb-divider" />
         {props.workspace === "edit" && <LayoutMenu api={props.layout} />}
-        <button className="tb-icon" title="AI models: not connected (arrives in v0.4)">
-          <Sparkles size={16} strokeWidth={1.75} />
-          <span className="tb-status-dot off" />
-        </button>
+        <MasterToggle />
+        <UsageChip />
         <button className="tb-icon" title="Full screen (F11)" onClick={toggleFullscreen}><Maximize size={16} strokeWidth={1.75} /></button>
-        <span className="tb-divider" />
-        <button className="btn primary tb-export" onClick={props.onExport} disabled={props.exportBusy} title="Export video (Ctrl+E)">
-          <Upload size={14} strokeWidth={2} />
-          {props.exportBusy ? `Exporting ${props.exportPct}%` : "Export"}
-        </button>
       </div>
     </header>
+  );
+}
+
+const fmtTokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+
+/** Master: Local / Cloud. One click switches which model does all management tasks (SPEC 6.4). */
+function MasterToggle() {
+  const ai = useAi();
+  const s = ai.settings;
+  if (!s) return <button className="tb-icon" title={ai.error ?? "AI settings loading…"} onClick={() => ai.openSettings()}><Cpu size={16} strokeWidth={1.75} /><span className="tb-status-dot off" /></button>;
+  const m = ai.masterModel;
+  const state = m?.status.state ?? "unknown";
+  const tip = `Master model: ${m?.name ?? "not set"} (${s.master === "local" ? "local" : "cloud"}). ${m?.status.message ?? "Not tested yet."} Click to switch.`;
+  return (
+    <button className="master-toggle" title={tip} onClick={() => void ai.saveSettings({ master: s.master === "local" ? "cloud" : "local" })}>
+      <span className={`mt-side ${s.master === "local" ? "on" : ""}`}><Cpu size={12} /> Local</span>
+      <span className={`mt-side ${s.master === "cloud" ? "on" : ""}`}><Cloud size={12} /> Cloud</span>
+      <span className={`tb-status-dot ${state === "ok" ? "ok" : state === "error" ? "err" : "off"}`} />
+    </button>
+  );
+}
+
+/** Always-visible usage indicator: today's tokens and spend. Click = Settings > Usage. */
+function UsageChip() {
+  const ai = useAi();
+  const t = ai.summary?.today;
+  const b = ai.summary?.budgets;
+  const warn = !!(t && b?.dailyUsd && t.costUsd >= b.warnAt * b.dailyUsd);
+  return (
+    <button className={`usage-chip ${warn ? "warn" : ""}`} onClick={() => ai.openSettings("usage")}
+      title={t ? `Today: ${t.calls} AI calls · ${t.input + t.output} tokens · $${t.costUsd.toFixed(4)} spent${t.equivUsd > t.costUsd ? ` (≈$${t.equivUsd.toFixed(4)} API-equivalent incl. subscription)` : ""}` : "AI usage"}>
+      <Activity size={12} /> {t ? `${fmtTokens(t.input + t.output)} · $${t.costUsd.toFixed(2)}` : "–"}
+    </button>
   );
 }

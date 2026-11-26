@@ -2,6 +2,27 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
+## v0.4.0: Model router + Settings + usage tracking (in progress)
+
+**Added**
+- **Settings screen** (Ctrl+, · File → Settings · gear in the top bar): Models, Task routing, Budgets & alerts, Usage, plus the later sections listed with the version they arrive in.
+- **Models:** one list for offline and API models (Ollama, LM Studio, Google Gemini, any OpenAI-compatible API, Claude through the Claude Code CLI). Add/edit/remove, Ollama auto-detect and download, Test connection, Benchmark (speed, time, JSON validity). API keys are write-only and stored encrypted on this PC.
+- **Master toggle** in the top bar: Local (Qwen 3 8B) ⇄ Cloud (Gemini Flash). **Creative model:** Claude Opus via your subscription, with an optional "ask before every Claude call".
+- **Stop and ask:** when a model is offline, out of quota, missing a key or over budget, the task pauses with Switch & continue / Wait / Cancel. Nothing switches by itself.
+- **Usage tracking:** every AI call is logged (model, task, project, tokens, cost, time, result). Dashboard with today / 7 days / month / all time, a 14-day chart, breakdowns by model, task and project, recent calls and CSV export. Always-visible usage chip in the top bar.
+- **Budgets:** daily and monthly limits with a warning threshold; per-model free-tier limits (requests per minute/day).
+- **Task routing** (Advanced): every backend task has a slot (Master, Creative or a specific model) and a suggested fallback.
+- **AI chat panel** now talks to the Master model through the router.
+- **Export time left:** the Export panel, its button and the status bar show an estimate ("about 20 s left").
+
+**Changed**
+- **Settings is a workspace tab** next to Plan, Edit, Assets, Review and Render, with a redesigned layout.
+- The top bar shows the name "Extral Studio" as text (the logo stays on the loading screen and in About). The Export button left the top bar: use File → Export video, Ctrl+E or the Export panel.
+
+**Fixed**
+- Two type errors that slipped into v0.3 (a test file and the Source code tab); they had no effect at runtime.
+- File, Edit, View, Help and the project menu opened but showed nothing (their dropdowns were clipped since the v0.3 name change).
+
 ## v0.3.0: Asset library + Asset Review (2026-11-26, tag `v0.3`)
 
 **Added: asset library (code assets)**

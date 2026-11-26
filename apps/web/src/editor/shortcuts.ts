@@ -13,6 +13,7 @@ export const SHORTCUT_SECTIONS: { title: string; note: string; items: [string, s
       ["Ctrl + Z", "Undo"],
       ["Ctrl + Shift + Z  or  Ctrl + Y", "Redo"],
       ["Ctrl + E", "Export video"],
+      ["Ctrl + ,", "Settings (models, budgets, usage)"],
       ["Ctrl + D", "Duplicate the selection"],
       ["Delete", "Delete the selection"],
       ["Esc", "Leave camera preview, or deselect"],

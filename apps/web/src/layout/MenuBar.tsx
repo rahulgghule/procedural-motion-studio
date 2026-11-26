@@ -1,10 +1,11 @@
-import { Copy, FilePlus, FolderOpen, FolderOutput, Info, Keyboard, Maximize, Maximize2, Mic, Moon, Music, Redo2, Save, Share, Sun, Trash2, Undo2, Video } from "lucide-react";
+import { Settings, Copy, FilePlus, FolderOpen, FolderOutput, Info, Keyboard, Maximize, Maximize2, Mic, Moon, Music, Redo2, Save, Share, Sun, Trash2, Undo2, Video } from "lucide-react";
 import { APP_VERSION } from "@pms/shared";
 import { useEditor } from "../editor/EditorContext";
 import { useProject } from "../project/ProjectContext";
 import type { LayoutApi } from "../dock/useLayout";
 import { useDialog } from "../ui/Dialog";
 import { BrandLogo } from "../ui/Icon";
+import { useAi } from "../ai/AiContext";
 import { MenuList, type MenuEntry } from "../ui/MenuList";
 import { Popover } from "../ui/Popover";
 import { useToast } from "../ui/Toast";
@@ -13,6 +14,7 @@ import { toggleFullscreen } from "./TopBar";
 
 /** Desktop-style menu bar. Every item shows its shortcut. */
 export function MenuBar({ layout }: { layout: LayoutApi }) {
+  const ai = useAi();
   const ed = useEditor();
   const store = useProject();
   const dialog = useDialog();
@@ -31,6 +33,7 @@ export function MenuBar({ layout }: { layout: LayoutApi }) {
       { label: "Import music…", icon: Music, onClick: () => ed.actions.importAudio("music") },
       "sep",
       { label: "Export video", icon: Share, shortcut: "Ctrl+E", onClick: () => void ed.actions.exportVideo() },
+      { label: "Settings…", icon: Settings, shortcut: "Ctrl+,", onClick: () => ai.openSettings() },
       { label: "Export location…", icon: FolderOutput, hint: ed.project?.project.output.exportDir ?? "asks on first export", onClick: () => void ed.actions.chooseExportFolder() },
     ] },
     { label: "Edit", items: [
