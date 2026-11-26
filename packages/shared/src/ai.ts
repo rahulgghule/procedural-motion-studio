@@ -22,6 +22,7 @@ export const PROVIDER_INFO: Record<ProviderType, { label: string; local: boolean
  * they all use the "openai-compatible" provider with their own base URL and model id.
  */
 export const MODEL_PRESETS: { id: string; label: string; provider: ProviderType; baseUrl: string; modelId: string; note: string }[] = [
+  { id: "tokenrouter", label: "TokenRouter (many models, one key)", provider: "openai-compatible", baseUrl: "https://api.tokenrouter.com/v1", modelId: "", note: "Key from tokenrouter.com. Paste the key, then Fetch models and pick one (free ones are listed first)." },
   { id: "deepseek", label: "DeepSeek", provider: "openai-compatible", baseUrl: "https://api.deepseek.com/v1", modelId: "deepseek-chat", note: "Key from platform.deepseek.com. Models: deepseek-chat, deepseek-reasoner." },
   { id: "openrouter", label: "OpenRouter (many models, one key)", provider: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1", modelId: "deepseek/deepseek-chat", note: "Key from openrouter.ai. Model ids look like vendor/model, e.g. deepseek/deepseek-chat." },
   { id: "groq", label: "Groq", provider: "openai-compatible", baseUrl: "https://api.groq.com/openai/v1", modelId: "llama-3.3-70b-versatile", note: "Key from console.groq.com. Very fast, free tier with limits." },

@@ -47,8 +47,13 @@ async function http(url: string, init: RequestInit, label: string, timeoutMs = T
   try { body = JSON.parse(text); } catch { /* not JSON */ }
   if (!res.ok) {
     const detail = typeof body === "object" && body ? JSON.stringify((body as { error?: unknown }).error ?? body).slice(0, 300) : String(text).slice(0, 300);
+    // Gateways (TokenRouter, OpenRouter-style) report "no quota / credit" with various status codes.
+    if (/insufficient_(user_)?quota|insufficient[_ ]credits?|quota[_ ]exceeded|exceeded your current quota|payment[_ ]required/i.test(detail) || res.status === 402) {
+      throw new ProviderError("limit", `${label}: your provider account has no quota or credit left for this model (even "free" models can need a balance or have a daily limit). Check your balance on the provider's website, wait for the free limit to reset, or pick another model. ${detail}`);
+    }
     if (res.status === 429) throw new ProviderError("limit", `${label} rate or usage limit reached (429). ${detail}`);
-    if (res.status === 401 || res.status === 403) throw new ProviderError("auth", `${label} rejected the API key (${res.status}). ${detail}`);
+    if (res.status === 401) throw new ProviderError("auth", `${label} rejected the API key (401): the key is wrong, expired or for another service. ${detail}`);
+    if (res.status === 403) throw new ProviderError("auth", `${label} refused access (403). The key works but isn't allowed to use this model (plan, credits, region, or the model is restricted). Pick another model or check your account on the provider's website. ${detail}`);
     if (res.status === 404) throw new ProviderError("config", `${label}: model or endpoint not found (404). ${detail}`);
     throw new ProviderError("error", `${label} error ${res.status}. ${detail}`);
   }
@@ -157,4 +162,33 @@ export async function ollamaPull(baseUrl: string, name: string): Promise<void> {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name, stream: false }), signal: AbortSignal.timeout(60 * 60_000),
   }).catch((e) => { throw new ProviderError("offline", `Ollama is not reachable (${(e as Error).message})`); });
   if (!res.ok) throw new ProviderError("error", `Ollama pull failed: ${(await res.text()).slice(0, 300)}`);
+}
+
+/** One entry of a provider's model list (prices per 1M tokens when the provider reports them). */
+export interface ProviderModel { id: string; name: string; context: number | null; priceIn: number | null; priceOut: number | null; free: boolean }
+
+/**
+ * Fetch the models a provider offers with this key: OpenAI-compatible services (GET {base}/models),
+ * Gemini (GET {base}/models) and Ollama (installed models). Used by "Fetch models" in Add model.
+ */
+export async function listProviderModels(provider: string, baseUrl: string, key: string | null): Promise<ProviderModel[]> {
+  const base = baseUrl.replace(/\/+$/, "");
+  const perM = (v: unknown) => { const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN; return Number.isFinite(n) ? Math.round(n * 1e6 * 1000) / 1000 : null; };
+  if (provider === "ollama") return (await ollamaModels(base)).map((m) => ({ id: m.name, name: m.name, context: null, priceIn: 0, priceOut: 0, free: true }));
+  if (provider === "gemini") {
+    if (!key) throw new ProviderError("auth", "Enter the API key first");
+    const body = await http(`${base}/models?pageSize=1000`, { method: "GET", headers: { "x-goog-api-key": key } }, "Gemini", 30_000) as
+      { models?: { name: string; displayName?: string; inputTokenLimit?: number; supportedGenerationMethods?: string[] }[] };
+    return (body.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
+      .map((m) => ({ id: m.name.replace(/^models\//, ""), name: m.displayName ?? m.name, context: m.inputTokenLimit ?? null, priceIn: null, priceOut: null, free: false }));
+  }
+  const body = await http(`${base}/models`, { method: "GET", headers: key ? { authorization: `Bearer ${key}` } : {} }, "Provider", 30_000) as
+    { data?: { id: string; name?: string; context_length?: number; context_window?: number; pricing?: { prompt?: unknown; completion?: unknown; input?: unknown; output?: unknown } }[] } | { id: string }[];
+  const list = Array.isArray(body) ? body : body.data ?? [];
+  return list.filter((m) => typeof m?.id === "string").map((m) => {
+    const x = m as { id: string; name?: string; context_length?: number; context_window?: number; pricing?: { prompt?: unknown; completion?: unknown; input?: unknown; output?: unknown } };
+    const priceIn = perM(x.pricing?.prompt ?? x.pricing?.input), priceOut = perM(x.pricing?.completion ?? x.pricing?.output);
+    return { id: x.id, name: x.name ?? x.id, context: x.context_length ?? x.context_window ?? null, priceIn, priceOut,
+      free: /(:|-|\b)free\b/i.test(x.id) || (priceIn === 0 && priceOut === 0) };
+  }).sort((a, b) => Number(b.free) - Number(a.free) || a.id.localeCompare(b.id));
 }

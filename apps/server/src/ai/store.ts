@@ -98,6 +98,14 @@ export async function setModelKey(id: string, apiKey: string) {
     [id, e.ciphertext, e.iv, e.tag],
   );
 }
+/** Copy the saved (encrypted) key of one model to another, e.g. several models of the same provider. */
+export async function copyModelKey(from: string, to: string): Promise<boolean> {
+  const r = await pool().query(
+    `insert into ai_secrets (model_id, ciphertext, iv, tag) select $2, ciphertext, iv, tag from ai_secrets where model_id = $1
+     on conflict (model_id) do update set ciphertext=excluded.ciphertext, iv=excluded.iv, tag=excluded.tag, updated_at=now()`, [from, to]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 export async function getModelKey(id: string): Promise<string | null> {
   const r = await pool().query<{ ciphertext: string; iv: string; tag: string }>("select ciphertext, iv, tag from ai_secrets where model_id = $1", [id]);
   return r.rows[0] ? decrypt(r.rows[0]) : null;

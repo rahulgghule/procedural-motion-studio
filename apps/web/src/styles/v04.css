@@ -220,3 +220,17 @@
 .st-order-n { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-muted); color: var(--accent); font-size: 11px; font-weight: 600; flex: none; }
 .st-order-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; }
 .st-order-name small { font-weight: 400; color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* Fetch models list in the Add model form */
+.st-fetch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.st-list { margin-top: 8px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-base); overflow: hidden; }
+.st-list-tools { display: flex; align-items: center; gap: 10px; padding: 8px; border-bottom: 1px solid var(--border-subtle); }
+.st-list-tools .input { flex: 1; }
+.st-list-rows { max-height: 280px; overflow-y: auto; }
+.st-list-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
+.st-list-row:hover { background: var(--bg-hover); }
+.st-list-row.on { background: var(--accent-muted); }
+.st-list-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.st-list-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-list-name small { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-list-add { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; background: var(--bg-panel); }

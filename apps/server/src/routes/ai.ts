@@ -1,12 +1,12 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { AiModelInputSchema, AiRunSchema, AiSettingsSchema, PROVIDER_INFO, type AiSettings } from "@pms/shared";
-import { ollamaModels, ollamaPull } from "../ai/providers";
+import { AiModelInputSchema, AiRunSchema, AiSettingsSchema, PROVIDERS, PROVIDER_INFO, type AiSettings } from "@pms/shared";
+import { listProviderModels, ollamaModels, ollamaPull } from "../ai/providers";
 import { benchmarkModel, runTask, testModel } from "../ai/router";
 import { getJob, startCreateAsset } from "../ai/agents";
 import { editScenePart } from "../ai/sceneEdit";
 import { SceneDocSchema } from "@pms/shared";
 import {
-  createModel, deleteModel, getModel, getSettings, listModels, saveSettings, setModelKey, updateModel, usageRows, usageSummary,
+  copyModelKey, createModel, deleteModel, getModel, getModelKey, getSettings, listModels, saveSettings, setModelKey, updateModel, usageRows, usageSummary,
 } from "../ai/store";
 
 /** Model router API: registry, write-only keys, settings, test/benchmark, runs and usage. Keys never appear in responses. */
@@ -33,7 +33,10 @@ export async function aiRoutes(app: FastifyInstance) {
   });
 
   /** Write-only API key (stored encrypted; "" removes it). */
-  app.put<{ Params: { id: string }; Body: { apiKey?: unknown } }>("/api/ai/models/:id/key", async (req, reply) => {
+  app.put<{ Params: { id: string }; Body: { apiKey?: unknown; fromModel?: unknown } }>("/api/ai/models/:id/key", async (req, reply) => {
+    if (typeof req.body?.fromModel === "string" && req.body.fromModel) {
+      try { return { ok: true, hasKey: await copyModelKey(req.body.fromModel, req.params.id) }; } catch (e) { return fail(reply, e); }
+    }
     if (typeof req.body?.apiKey !== "string" || req.body.apiKey.length > 500) return reply.code(400).send({ error: "apiKey must be a string" });
     try {
       if (!(await getModel(req.params.id))) return reply.code(404).send({ error: "Model not found" });
@@ -50,6 +53,23 @@ export async function aiRoutes(app: FastifyInstance) {
   });
 
   /** Auto-detect models installed in Ollama, and pull new ones. */
+  /**
+   * "Fetch models": the list a provider offers for this base URL + key. The key is used for this one
+   * request (or the saved key of an existing model via fromModel) and is not stored or returned.
+   */
+  app.post<{ Body: { provider?: unknown; baseUrl?: unknown; apiKey?: unknown; fromModel?: unknown } }>("/api/ai/provider-models", async (req, reply) => {
+    const b = req.body ?? {};
+    const provider = typeof b.provider === "string" ? b.provider : "";
+    const baseUrl = typeof b.baseUrl === "string" ? b.baseUrl.trim() : "";
+    if (!PROVIDERS.includes(provider as never) || provider === "claude-cli") return reply.code(400).send({ error: "This type can't list models" });
+    if (!/^https?:\/\/[^\s]+$/i.test(baseUrl)) return reply.code(400).send({ error: "Enter a base URL starting with http:// or https://" });
+    let key = typeof b.apiKey === "string" && b.apiKey.trim() ? b.apiKey.trim().slice(0, 500) : null;
+    try {
+      if (!key && typeof b.fromModel === "string" && b.fromModel) key = await getModelKey(b.fromModel);
+      return { models: await listProviderModels(provider, baseUrl, key) };
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+
   app.get<{ Querystring: { baseUrl?: string } }>("/api/ai/ollama/models", async (req, reply) => {
     try { return { models: await ollamaModels(req.query.baseUrl || PROVIDER_INFO.ollama.baseUrl) }; } catch (e) { return reply.code(200).send({ models: [], error: (e as Error).message }); }
   });

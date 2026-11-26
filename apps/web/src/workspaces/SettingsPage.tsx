@@ -207,7 +207,7 @@ function ModelsSection() {
                     {PROVIDER_INFO[m.provider].needsKey && <span className={m.hasKey ? "" : "warn-text"}><KeyRound size={11} /> {m.hasKey ? "key saved" : "no key yet"}</span>}
                     {m.bench && <span><Gauge size={11} /> {m.bench.tokensPerSec} tok/s · JSON {Math.round(m.bench.jsonValid * 100)}%</span>}
                   </div>
-                  {m.status.state === "error" && m.status.message && <div className="st-model-error"><TriangleAlert size={11} /> {m.status.message}</div>}
+                  {m.status.state === "error" && m.status.message && <div className="st-model-error" title={m.status.message}><TriangleAlert size={11} /> {m.status.message}</div>}
                 </div>
                 <StatusPill m={m} />
                 <div className="st-model-actions">
@@ -289,6 +289,48 @@ function ModelForm({ model, onClose }: { model: AiModel | null; onClose: () => v
   const [detectErr, setDetectErr] = useState<string | null>(null);
   const [pullName, setPullName] = useState("qwen3:8b");
   const [preset, setPreset] = useState("");
+  type Listed = { id: string; name: string; context: number | null; priceIn: number | null; priceOut: number | null; free: boolean };
+  const [listed, setListed] = useState<Listed[] | null>(null);
+  const [listErr, setListErr] = useState<string | null>(null);
+  const [listing, setListing] = useState(false);
+  const [listQ, setListQ] = useState("");
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const canList = f.provider !== "claude-cli" && !!f.baseUrl.trim() && (!PROVIDER_INFO[f.provider].needsKey || !!key.trim() || !!model?.hasKey);
+  const fetchModels = async () => {
+    setListing(true); setListErr(null);
+    try {
+      const r = await api.aiProviderModels({ provider: f.provider, baseUrl: f.baseUrl.trim(), apiKey: key.trim() || undefined, fromModel: !key.trim() && model?.hasKey ? model.id : undefined });
+      setListed(r.models); setPicked(new Set());
+      if (!r.models.length) setListErr("The provider returned no models for this key.");
+    } catch (e) { setListed(null); setListErr((e as Error).message); }
+    setListing(false);
+  };
+  const useListed = (m: Listed) => set({
+    modelId: m.id, name: f.name && !preset ? f.name : `${m.name.replace(/\s*\(free\)\s*$/i, "")}${m.free ? " (free)" : ""}`.slice(0, 60),
+    ...(m.priceIn !== null ? { priceIn: m.priceIn } : {}), ...(m.priceOut !== null ? { priceOut: m.priceOut } : {}),
+    ...(m.context ? { caps: { ...f.caps, context: m.context } } : {}),
+  });
+  const addPicked = async () => {
+    const chosen = (listed ?? []).filter((m) => picked.has(m.id));
+    if (!chosen.length) return;
+    setSaving(true);
+    let n = 0;
+    try {
+      for (const m of chosen) {
+        const created = await api.aiCreateModel({ ...f, modelId: m.id, name: `${m.name.replace(/\s*\(free\)\s*$/i, "")}${m.free ? " (free)" : ""}`.slice(0, 60),
+          priceIn: m.priceIn ?? 0, priceOut: m.priceOut ?? 0, caps: { ...f.caps, context: m.context ?? f.caps.context } });
+        if (key.trim()) await api.aiSetKey(created.id, key.trim());
+        else if (model?.hasKey) await api.aiCopyKey(created.id, model.id);
+        n++;
+      }
+      await ai.refresh();
+      toast.show(`Added ${n} model${n === 1 ? "" : "s"}. Use Test on each to check it.`, "success");
+      onClose();
+    } catch (e) { toast.show(`Added ${n}, then: ${(e as Error).message}`, "error"); }
+    setSaving(false);
+  };
+  const shown = (listed ?? []).filter((m) => (!freeOnly || m.free) && (!listQ.trim() || `${m.id} ${m.name}`.toLowerCase().includes(listQ.trim().toLowerCase())));
   const [saving, setSaving] = useState(false);
   const info = PROVIDER_INFO[f.provider];
   const set = (p: Partial<AiModelInput>) => setF((x) => ({ ...x, ...p }));
@@ -369,6 +411,44 @@ function ModelForm({ model, onClose }: { model: AiModel | null; onClose: () => v
             <Field label="API key" hint="Stored encrypted on this PC. It is never shown again or sent to the browser.">
               <input className="input mono" type="password" autoComplete="off" value={key} placeholder={model?.hasKey ? "Saved (leave empty to keep it)" : "Paste the key"} onChange={(e) => { setKey(e.target.value); setClearKey(false); }} />
               {model?.hasKey && <label className="check small st-gap"><input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} /> Remove the saved key</label>}
+            </Field>
+          )}
+          {f.provider !== "claude-cli" && (
+            <Field label="Available models" hint="Asks the provider which models this key can use. Click one to use it, or tick several and add them all.">
+              <div className="st-fetch">
+                <button type="button" className="btn" disabled={!canList || listing} onClick={() => void fetchModels()}>
+                  <RefreshCw size={13} className={listing ? "spin" : ""} /> {listing ? "Fetching…" : listed ? "Fetch again" : "Fetch models"}
+                </button>
+                {!canList && <span className="muted small">{info.needsKey ? "Enter the base URL and API key first." : "Enter the base URL first."}</span>}
+                {listed && <span className="muted small">{listed.length} models · {listed.filter((m) => m.free).length} free</span>}
+              </div>
+              {listErr && <div className="notice danger small">{listErr}</div>}
+              {listed && listed.length > 0 && (
+                <div className="st-list">
+                  <div className="st-list-tools">
+                    <input className="input" placeholder="Search models…" value={listQ} onChange={(e) => setListQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+                    <label className="check small"><input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> Free only</label>
+                  </div>
+                  <div className="st-list-rows">
+                    {shown.slice(0, 300).map((m) => (
+                      <div key={m.id} className={`st-list-row ${f.modelId === m.id ? "on" : ""}`} onClick={() => useListed(m)} title="Use this model">
+                        <input type="checkbox" checked={picked.has(m.id)} onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(m.id); else n.delete(m.id); return n; })} />
+                        <span className="st-list-name"><b>{m.name}</b><small className="mono">{m.id}</small></span>
+                        {m.free ? <span className="st-pill accent">Free</span> : m.priceIn !== null ? <span className="muted small">${m.priceIn}/${m.priceOut ?? "?"} per 1M</span> : null}
+                        {m.context ? <span className="muted small">{m.context >= 1000 ? `${Math.round(m.context / 1000)}k` : m.context} ctx</span> : null}
+                      </div>
+                    ))}
+                    {shown.length === 0 && <div className="st-empty">No models match.</div>}
+                    {shown.length > 300 && <div className="st-empty">Showing 300 of {shown.length}. Search to narrow it down.</div>}
+                  </div>
+                  {picked.size > 0 && (
+                    <div className="st-list-add"><span>{picked.size} selected</span>
+                      <button type="button" className="btn primary" disabled={saving} onClick={() => void addPicked()}><Plus size={13} /> Add {picked.size} model{picked.size === 1 ? "" : "s"}</button>
+                    </div>
+                  )}
+                </div>
+              )}
             </Field>
           )}
           <div className="st-form-section">Cost and limits</div>

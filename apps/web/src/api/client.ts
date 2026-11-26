@@ -35,6 +35,9 @@ export const api = {
   aiUpdateModel: (id: string, m: AiModelInput) => call<AiModel>(`/api/ai/models/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(m) }),
   aiDeleteModel: (id: string) => call<{ ok: true }>(`/api/ai/models/${encodeURIComponent(id)}`, { method: "DELETE" }),
   aiSetKey: (id: string, apiKey: string) => call<{ ok: true; hasKey: boolean }>(`/api/ai/models/${encodeURIComponent(id)}/key`, { method: "PUT", body: JSON.stringify({ apiKey }) }),
+  aiProviderModels: (b: { provider: string; baseUrl: string; apiKey?: string; fromModel?: string }) =>
+    call<{ models: { id: string; name: string; context: number | null; priceIn: number | null; priceOut: number | null; free: boolean }[] }>("/api/ai/provider-models", { method: "POST", body: JSON.stringify(b) }),
+  aiCopyKey: (id: string, fromModel: string) => call<{ ok: true; hasKey: boolean }>(`/api/ai/models/${encodeURIComponent(id)}/key`, { method: "PUT", body: JSON.stringify({ fromModel }) }),
   aiTest: (id: string) => call<ModelStatus>(`/api/ai/models/${encodeURIComponent(id)}/test`, { method: "POST", body: "{}" }),
   aiBenchmark: (id: string) => call<Benchmark>(`/api/ai/models/${encodeURIComponent(id)}/benchmark`, { method: "POST", body: "{}" }),
   aiOllamaModels: (baseUrl?: string) => call<{ models: { name: string; size: number }[]; error?: string }>(`/api/ai/ollama/models${baseUrl ? `?baseUrl=${encodeURIComponent(baseUrl)}` : ""}`),
