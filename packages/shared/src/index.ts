@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Single source of the app version. Keep in sync with PROJECT.md "Current status". */
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0-dev";
 
 export const ASPECTS = ["16:9", "9:16", "1:1"] as const;
 export type Aspect = (typeof ASPECTS)[number];

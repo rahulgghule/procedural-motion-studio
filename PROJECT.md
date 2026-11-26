@@ -56,9 +56,9 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.1.0** (Foundation), built and tested |
-| **v0.1 state** | ✅ **Done**: all items built and tested; database `motion_studio` connected (2026-11-26); tagged `v0.1`, pushed to GitHub |
-| **Next version** | **v0.2**: Scene format + manual editor (§14) |
+| **Current version** | **v0.2.0-dev** (in progress). v0.1 ✅ done |
+| **v0.2 progress** | 🟨 2 of 12 items done: Blender-style dock layout ✅, theme polish ✅ (§14). Next item: scene folder format |
+| **Next version** | v0.3: Asset library + Asset Review |
 | **Last stable tag** | `v0.1` (2026-11-26) |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
 | **Last updated** | 2026-11-26 (v0.1 build session) |
@@ -109,6 +109,7 @@
 | Language | TypeScript 5.9 (strict) everywhere | One language and shared types |
 | Packages | pnpm 9.15 workspaces (monorepo) | Clear modules in one repo |
 | UI | React 18.3 + Vite 5.4 | Editor interface (React does **not** render the 3D scene) |
+| Icons | lucide-react 0.460 (outline, MIT) | Consistent professional icon set |
 | 3D/2D engine | Three.js 0.170 (custom deterministic runtime) | Scene rendering, shaders |
 | Fonts | Inter + JetBrains Mono via `@fontsource` (offline) | Design system |
 | Server | Node 22 + Fastify 5 (+ `tsx` to run TypeScript) | API, jobs, files, later agents |
@@ -116,7 +117,7 @@
 | Render harness | `playwright-core` 1.49 driving the **installed Edge/Chrome** (no extra download) | Headless, frame-accurate capture |
 | Encoding | FFmpeg 8 (PNG pipe → H.264 via **NVENC** or libx264) | MP4 output |
 | Validation | zod 3 (shared schemas) | Validates API inputs |
-| Tests | vitest 2 (unit) + `test:determinism` script | Engine purity, determinism |
+| Tests | vitest 2 (engine + web layout logic) + `test:determinism` script | Engine purity, layout operations, determinism |
 | Planned | LangGraph.js (v0.5), Ollama, Gemini, Claude CLI (v0.4), pgvector (v0.8) | See §14 |
 
 **Hardware target:** Windows 11, NVIDIA RTX 4060 Laptop (8 GB VRAM), NVENC (H.264/HEVC/AV1).
@@ -164,6 +165,7 @@ Automating Youtube/
 │   ├── docs/SPEC.md                   ← full detailed design (read sections on demand)
 │   ├── docs/design-reference/         ← UI look reference image
 │   ├── apps/web/                      ← React UI + render target (Vite)
+│   │   └── src/{dock,editor,panels,layout,ui,styles,api,lib,render,workspaces}
 │   ├── apps/server/                   ← Fastify API, jobs, DB, scripts
 │   ├── packages/shared/               ← shared types, zod schemas, APP_VERSION
 │   ├── packages/engine/               ← deterministic runtime, RNG, scenes, shaders
@@ -192,17 +194,30 @@ Automating Youtube/
 | Noise shader (simplex + fBm) | `packages/engine/src/shaders/noise.ts` |
 | Scene registry | `packages/engine/src/scenes/index.ts` |
 | Engine unit tests | `packages/engine/src/engine.test.ts` |
-| App shell, playback loop, shortcuts, splash logic | `apps/web/src/App.tsx` |
-| Top bar (workspace tabs, full screen, Export) | `apps/web/src/layout/TopBar.tsx` |
-| Status bar (DB, FFmpeg, NVENC, GPU, version) | `apps/web/src/layout/StatusBar.tsx` |
+| App shell (splash, health polling, workspace switch, right-click block) | `apps/web/src/App.tsx` |
+| Shared editor state (time, playback loop, settings, export job, keyboard shortcuts) | `apps/web/src/editor/EditorContext.tsx` (`useEditor()`) |
+| **Dock layout logic** (split tree: split/duplicate, close, collapse, resize, change type, validate; max 6) | `apps/web/src/dock/layoutTree.ts` (+ `layoutTree.test.ts`) |
+| Layout presets (**Studio = default, all 6 panels**, Editing, Simple, Two timelines) | `apps/web/src/dock/presets.ts` (`DEFAULT_PRESET`) |
+| Layout state, remembered per browser (localStorage `pms.layout.edit.v2`) + saved-layout actions | `apps/web/src/dock/useLayout.ts` |
+| Named saved layouts (save, replace by name, delete, validate; localStorage `pms.layouts.saved.v1`) | `apps/web/src/dock/savedLayouts.ts` |
+| Dock renderer + drag splitters | `apps/web/src/dock/DockArea.tsx` |
+| Panel header (type dropdown, split right/down, collapse, always-visible X) + compact "too small" mode | `apps/web/src/dock/PanelFrame.tsx` |
+| Panel type registry (type → label, icon, component) | `apps/web/src/dock/panelRegistry.tsx` |
+| Top bar (identity · workspace tabs · Layouts menu, AI status, full screen · Export) | `apps/web/src/layout/TopBar.tsx` |
+| Layouts menu (presets, saved layouts, save current, reset to default) | `apps/web/src/layout/LayoutMenu.tsx` |
+| Dropdown popover (outside click / Esc closes) | `apps/web/src/ui/Popover.tsx` |
+| Status bar (job, panel count, server, DB, FFmpeg, GPU, version) | `apps/web/src/layout/StatusBar.tsx` |
 | Splash screen | `apps/web/src/layout/Splash.tsx` |
-| Scene viewer monitor (canvas, safe areas, transport) | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
-| Timeline (ruler, clip, playhead, scrub) | `apps/web/src/panels/Timeline/Timeline.tsx` |
+| Viewport panel (canvas, safe areas, transport, timecode) | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
+| Timeline panel (toolbar, track headers, ruler, clip, playhead, scrub) | `apps/web/src/panels/Timeline/Timeline.tsx` |
 | Export panel UI + job polling | `apps/web/src/panels/ExportPanel/ExportPanel.tsx`, `useExport.ts` |
+| Properties panel (scene, output, system info, seed) | `apps/web/src/panels/Properties/PropertiesPanel.tsx` |
+| Asset library / AI chat panels (placeholders until v0.3 / v0.4) | `apps/web/src/panels/Placeholder/AssetsPanel.tsx`, `AiPanel.tsx` |
 | Placeholder workspaces (Plan, Assets, Review, Render) | `apps/web/src/workspaces/ComingSoon.tsx` |
-| Design tokens (colors, fonts, spacing; dark + light) | `apps/web/src/styles/tokens.css` |
-| Component and layout styles | `apps/web/src/styles/app.css` |
-| Icons and logo | `apps/web/src/ui/Icon.tsx`, `apps/web/public/icons/`, `scripts/assets/motion-studio.ico` |
+| Design tokens (colors, fonts, spacing, surface levels; dark + light) | `apps/web/src/styles/tokens.css` |
+| Component, dock and layout styles | `apps/web/src/styles/app.css` |
+| Segmented control | `apps/web/src/ui/Segmented.tsx` |
+| Logo (UI icons come from `lucide-react`) | `apps/web/src/ui/Icon.tsx`, `apps/web/public/icons/`, `scripts/assets/motion-studio.ico` |
 | API client | `apps/web/src/api/client.ts` |
 | Timecode formatting | `apps/web/src/lib/timecode.ts` |
 | Headless render target page | `apps/web/render.html`, `apps/web/src/render/main.ts` |
@@ -227,15 +242,21 @@ Automating Youtube/
 ## 8. Frontend (how it works)
 
 - **Entry:** `main.tsx` loads fonts, `tokens.css`, `app.css`, renders `<App/>`, and registers `sw.js`.
-- **Layout:**
-  - `App` = top bar (36px) + workspace + status bar (24px), with a fixed full-screen grid and no page scroll.
-  - Edit workspace grid: SceneViewer (top-left) · ExportPanel (right, 280px) · Timeline (bottom, 168px).
-- **State:** plain React state in `App`:
-  - `time`, `playing`, `settings` (export settings, which also drive the preview aspect and seed), `workspace`, `health`
-  - `useExport` holds the export job
-- **Playback:** a `requestAnimationFrame` loop advances `time` and loops at the duration. Seeking pauses and snaps to frames.
+- **Shell:** `App` = top bar (40px) + workspace + status bar (24px), with a fixed full-screen grid and no page scroll. The Edit workspace is a `DockArea`; other workspaces are placeholders.
+- **Dock layout (Blender-style), detail in SPEC §9.8:**
+  - The layout is a **split tree**. A `row` split = children side by side; a `column` split = stacked. Each split has its own size weights, so every row and column has independent proportions.
+  - **Per panel:** type dropdown (Viewport, Timeline, Export, Asset library, Properties, AI chat), split right or down (duplicates the panel), collapse (becomes a 30px strip; click to restore), close. Max **6** panels.
+  - **Splitters:** 4px gutters between cells. Drag to resize (min 64px). A splitter next to a collapsed panel is locked.
+  - **Rules** (in `layoutTree.ts`): you can't collapse the last expanded panel in a split; closing unwraps single-child splits; flex weights are normalized over expanded children.
+  - **Default:** the "Studio" preset with all 6 panels (Assets · Viewport · Properties / Timeline · Export · AI chat).
+  - **Small panels:** under 220×120 px a panel switches to compact mode (icon + X in the header; body shows "Too small · Remove"). Under 300 px wide, the split buttons hide. The X is always visible.
+  - **Narrow panels adapt:** the timeline ruler picks 1/2/5/10 s label spacing from its width; track headers become icons under 480 px; the viewport transport drops side info under 460 px.
+  - **Saving:** the current layout is remembered per browser (validated on load). The **Layouts** menu offers presets, **named saved layouts** (save, replace same name, restore, delete) and "Reset to default".
+- **Top bar:** three groups. Left = logo, app name, project. Centre = workspace tabs with an accent underline. Right = Layouts, AI status, full screen │ Export. One control height (28px). The version appears only in the status bar.
+- **State:** `EditorProvider` (`editor/EditorContext.tsx`) holds `time`, `playing`, `settings` (export settings, which also drive the preview aspect and seed), `health` and the export job. Every panel instance uses `useEditor()`, so duplicate panels stay in sync.
+- **Playback:** a `requestAnimationFrame` loop in `EditorProvider` advances `time` and loops at the duration. Seeking pauses and snaps to frames.
 - **Preview rendering:**
-  - `SceneViewer` creates the runtime once per scene and seed.
+  - Each Viewport panel owns its own runtime and WebGL canvas, created per scene and seed.
   - A `ResizeObserver` fits the 16:9 / 9:16 / 1:1 frame; the drawing buffer is the CSS size × device pixel ratio (max 2).
 - **Desktop feel (v0.1 part):**
   - no text selection or page scroll; browser right-click menu disabled
@@ -274,6 +295,36 @@ Automating Youtube/
 - **Determinism result:** frames match across browser sessions to within ±1 level on ≤0.002% of values. The cause is the GPU driver swapping in an optimized shader build, which is invisible. The test allows max 1 level on ≤0.01% of values (§16).
 
 ## 11. Data model
+
+### 11.1 Database configuration
+
+| Setting | Value |
+|---|---|
+| Server | PostgreSQL 17.5, Windows service `postgresql-x64-17` |
+| Host / port | `localhost` / `5432` (local only) |
+| Database | `motion_studio` |
+| App user | `pms` (owns `motion_studio`; the only account the app uses) |
+| App password | **only in `.env`** → `DATABASE_URL=postgres://pms:<password>@localhost:5432/motion_studio`. A random value generated at setup |
+| Admin user | `postgres` (the owner's install account). Its password is known only to the owner and is **not stored** by the app. Used only by `scripts/setup-db.ps1` |
+
+**How it's used:**
+- Only the server connects (`apps/server/src/db/index.ts`: a `pg` pool from `DATABASE_URL`).
+- Pending migrations in `db/migrations/` are applied on start.
+- The browser never talks to the database, and no credentials exist in frontend code.
+
+**Where the credentials live:**
+- `procedural-motion-studio/.env` holds the real values. It's git-ignored (check with `git check-ignore .env`).
+- `.env.example` is the template with placeholders, committed.
+- **Never** write a real password into `PROJECT.md`, `docs/`, code or commits (the repo is pushed to GitHub).
+
+**How to configure or reset:**
+- Run `scripts/setup-db.ps1`. It asks for the admin password, creates or updates `pms` with a new random password, creates the DB, rewrites `DATABASE_URL` in `.env`, and runs migrations.
+- Or edit `DATABASE_URL` in `.env` by hand.
+- Restart the app afterwards.
+
+**To view the database in pgAdmin:** host `localhost`, port `5432`, user `pms`, password from `.env`, database `motion_studio`.
+
+### 11.2 Tables and formats
 
 - **PostgreSQL** (`db/migrations/001_init.sql`):
   - `users(id, name, created_at)`
@@ -350,11 +401,16 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 
 **Done when:** you open the app, see the Earth spinning, scrub the timeline, and export an MP4. ✅ (verified 2026-11-26)
 
-### v0.2: Scene format + manual editor ⬜
+### v0.2: Scene format + manual editor 🟨
+- [x] **Blender-style dock layout** (SPEC §9.8):
+  - split tree, drag-resize splitters, panel type dropdown, duplicate (split right/down), max 6, collapse/restore, close, independent row/column proportions
+  - **six-panel "Studio" default**, compact mode with X for small panels, **named saved layouts**, presets, reset
+  - 15 unit tests + scripted browser tests
+- [x] **Theme polish:** refined surface levels and borders, lucide icons, segmented controls, pro panel headers, transport (frame counter), adaptive timeline, export, status bar, **redesigned top bar** and dropdown menus
 - [ ] Scene folder format: `index.html`, `scene.json`, per-part files (background, camera, lighting, particles, objects), `assets/` copies, `history/`
 - [ ] Project create/open/save (`studio-data/projects/*`, DB `projects`), Ctrl+S
-- [ ] Design system complete: base components (buttons, inputs, tabs, toasts, dialogs), dark/light switch
-- [ ] Edit workspace layout (SPEC §9.6.6): asset library panel, Asset Preview + Scene Viewer monitors, Inspector, AI prompt bar placeholder; dockable, resizable panels
+- [ ] Design system completion: toasts, dialogs, custom dropdown menus, dark/light switch in Settings (buttons, inputs, segmented, tabs are done)
+- [ ] Asset Preview monitor panel type + real Inspector (object transform) replacing the v0.1 Properties info panel
 - [ ] Select objects; move/rotate/scale gizmos; exact numeric values (drag to change)
 - [ ] Keyframes with easing on object tracks; manual edits saved and locked in `scene.json`
 - [ ] Undo/redo, autosave, scene history restore, unsaved-changes guard
@@ -419,12 +475,16 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 | 2026-11-26 | Determinism tolerance: ±1 level on ≤0.01% of values (GPU shader-swap rounding) |
 | 2026-11-26 | App code and data live in separate folders; `studio-data/` is never in Git |
 | 2026-11-26 | Code is backed up to a private GitHub repo (`rahulgghule/procedural-motion-studio`); data is backed up locally with `pnpm backup` |
+| 2026-11-26 | DB passwords are never written in docs (the repo is on GitHub). Docs name the DB, host, port and user, and point to `.env` |
+| 2026-11-26 | Editor layout = Blender-style split tree, max 6 panels, saved per browser (localStorage). Moves to per-project storage with projects (v0.2) |
 
 ## 16. Known issues
 
 - **GPU rounding:** frames can differ by 1 level on a handful of pixels between browser sessions (driver shader optimization). Invisible, but not byte-identical. A 6-frame warm-up in `render/main.ts` reduces it.
 - **Export transfer:** frames travel as base64 PNG, so 4K is ≈6 fps. A faster raw-pixel path is possible later (v0.9).
 - **Job state:** export jobs are kept in memory (lost when the server restarts). They move to the DB with the render queue (v0.6).
+- **Layout storage:** the current layout and named saved layouts live per browser (localStorage), not in the DB or per project yet (planned with projects). Panel type uses a native dropdown (a custom menu comes with the design-system item).
+- **Compact mode** unmounts a panel's content while it's too small. A Viewport rebuilds its preview when enlarged again (no data is lost).
 
 ## 17. Session log
 
@@ -435,3 +495,17 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
   - Committed, tagged `v0.1`, and pushed to the private GitHub repo
   - Database connected: role `pms` + DB `motion_studio` (they already existed from an earlier setup run; the role got a new password, stored in `.env`), migration applied, status bar shows "Database connected". **v0.1 ✅ Done**
   - **Next:** start v0.2
+- **2026-11-26 (v0.2 start):**
+  - Documented the DB configuration (§11.1)
+  - Built the Blender-style dock layout (split tree, splitters, type dropdown, duplicate, collapse, close, max 6, presets, saved per browser) and moved panels onto a shared `EditorContext`
+  - Polished the theme (tokens, lucide icons, segmented controls, headers, transport, timeline)
+  - Fixed: collapsed panels left empty space (normalized flex weights)
+  - Tested: typecheck, 19 unit tests, and a scripted browser test (presets, 6-panel limit, collapse/expand, close, type change, resize ±px and clamp, save across reload)
+  - **Next v0.2 item:** scene folder format
+- **2026-11-26 (UI corrections):**
+  - Six-panel "Studio" default (layout storage key bumped to v2)
+  - Compact mode with an always-visible X / Remove for small panels
+  - Named saved layouts (Layouts menu: presets, saved, save, reset)
+  - Redesigned top bar (3 groups, underline tabs, no version pill)
+  - Adaptive timeline ruler and track headers; frame counter in the transport (the GPU name moved to the status bar only)
+  - Tested: 23 unit tests, plus scripted browser checks (default 6 panels, tiny → X → remove, save/restore after reload, empty-name error, reset)

@@ -5,6 +5,7 @@ dist/
 .env.*
 !.env.example
 .vite/
+*.timestamp-*.mjs
 coverage/
 # Large/generated outputs never go in Git (they live in ../studio-data)
 renders/

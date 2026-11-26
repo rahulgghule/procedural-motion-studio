@@ -2,6 +2,35 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
+## v0.2.0: Scene format + manual editor (in progress)
+
+**Added so far**
+- Blender-style dock layout:
+  - resizable areas; a type dropdown per area (Viewport, Timeline, Export, Asset library, Properties, AI chat)
+  - duplicate by splitting right/down (for example, two timelines); max 6 areas
+  - collapse/restore, close, independent row/column proportions
+  - Layout presets (Default, Editing, Two timelines, Six panels); the layout is remembered per browser
+- Shared editor state (`EditorContext`) so every panel instance stays in sync.
+- Properties panel (scene, output, system info) and placeholder Asset library / AI chat panels.
+- Theme polish: refined surface levels and borders, lucide icon set, segmented controls, redesigned panel headers, transport bar (play button, timecode), timeline track headers, export panel groups, and status bar.
+- Docs: database configuration section in `PROJECT.md` (§11.1); SPEC §9.8 (flexible workspace).
+
+- UI corrections:
+  - six-panel "Studio" layout is the default
+  - compact mode for small panels (icon + always-visible X, "Too small · Remove")
+  - named saved layouts in a new Layouts menu (presets, save, restore, delete, reset)
+  - redesigned top bar (identity · underline workspace tabs · tools │ Export)
+  - adaptive timeline ruler and icon-only track headers in narrow panels
+  - frame counter in the viewport transport
+
+**Fixed**
+- A collapsed panel no longer leaves empty space next to its neighbors.
+- Timeline ruler labels no longer overlap in narrow panels; the playhead is visible at 0 s.
+
+**Tested**
+- Typecheck; 23 unit tests (8 engine + 15 layout and saved layouts).
+- Scripted browser test: presets, 6-panel limit, collapse/expand, close, type change, resize, saved across reload.
+
 ## v0.1.0: Foundation (2026-11-26, tag `v0.1`)
 
 **Added**

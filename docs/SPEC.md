@@ -634,6 +634,27 @@ Only two weights are used: 400 and 500. Text is sentence case everywhere. Number
 
 **Stays easy to update:** it's still a localhost web app underneath, so updates are one command (or an "Update" button), and it can be wrapped as a real `.exe` later (Tauri/Electron) without a rewrite (section 3).
 
+### 9.8 Blender-style flexible workspace (added 26 Nov 2026, built in v0.2)
+
+The Edit workspace is **not** a fixed three-panel layout. It's a set of **areas**, like Blender:
+
+| Capability | Behavior |
+|---|---|
+| **Resize** | Drag the gutter between any two areas, horizontally or vertically (min 64 px each) |
+| **Panel type** | Every area header has a dropdown: Viewport, Timeline, Export, Asset library, Properties, AI chat. Any area can become any type (for example, Export → Timeline) |
+| **Duplicate** | "Split right" or "Split down" duplicates an area, so several instances of the same panel can be open (for example, two Timelines or two Viewports) |
+| **Limit** | Up to **6** visible areas. The split buttons are disabled at 6 |
+| **Collapse** | An area collapses to a 30 px strip (vertical in a row, horizontal in a column) showing its icon and name. Click to restore. The last expanded area in a group can't collapse |
+| **Close** | Removes an area; its space goes to its neighbors. The last area can't be closed |
+| **Flexible proportions** | Each row and column has its own size weights. Example: row 1 = Viewport 46% · Assets 30% · Properties 24%; row 2 = Timeline 50% · Export 26% · AI 24%. Any area can be split, starting from any position |
+| **Default** | "Studio": all six panels (Assets · Viewport · Properties / Timeline · Export · AI chat) |
+| **Too small** | Under 220×120 px an area shows only its icon and an X, and the body says "Too small · Remove". The X is always visible at every size |
+| **Presets** | Layouts menu: Studio, Editing, Simple, Two timelines, plus "Reset to default" |
+| **Saved layouts** | Name and save the current arrangement (structure, sizes, panel types, collapsed state). Restore or delete it later from the Layouts menu. Saving under the same name replaces the old one |
+| **Memory** | The current layout is remembered (per browser now; per project once projects exist) |
+
+**Model:** a split tree. A `row` split holds children side by side; a `column` split stacks them. Each split has `sizes[]` weights. Splitting in the parent's direction adds a sibling; splitting in the other direction nests a new split. Closing unwraps single-child splits. All operations are pure functions with unit tests (`apps/web/src/dock/layoutTree.ts`). Every panel instance reads the shared editor state, so duplicates stay in sync (same playhead time).
+
 ---
 
 ## 10. Export and rendering

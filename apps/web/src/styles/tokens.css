@@ -1,83 +1,90 @@
 /*
- * Design tokens: "Graphite Pro + Cyan" (docs/SPEC.md section 9.6).
+ * Design tokens: "Graphite Pro + Cyan" (docs/SPEC.md §9.6), polished in v0.2.
  * ALL colors/fonts/sizes come from here. Components never hard-code colors.
  * Themes = sets of the same variables, switched with <html data-theme="dark|light">.
+ *
+ * Surface levels (dark): gutter (base) < panel < raised (headers) < hover < active.
  */
 :root,
 [data-theme="dark"] {
-  --bg-base: #141518;
-  --bg-panel: #1c1d21;
-  --bg-raised: #24262b;
-  --bg-hover: #2c2f35;
-  --bg-viewport: #0b0c0e;
-  --border: #33363d;
-  --border-strong: #454952;
-  --text-primary: #dcdee2;
-  --text-secondary: #8a8e97;
-  --text-disabled: #5a5e66;
+  --bg-base: #0d0e10;      /* gutters between areas, app background */
+  --bg-panel: #16171a;     /* area body */
+  --bg-raised: #1c1d21;    /* area headers, top bar, toolbars */
+  --bg-input: #101113;     /* inputs, inset wells */
+  --bg-hover: #25272c;
+  --bg-active: #2d3036;
+  --bg-viewport: #070809;  /* monitors */
+  --border-subtle: #1f2125;
+  --border: #282a30;
+  --border-strong: #3a3d45;
+  --text-primary: #e6e8eb;
+  --text-secondary: #9ba0aa;
+  --text-muted: #6e737d;
+  --text-disabled: #4b4f57;
   --accent: #2ec4d6;
-  --accent-hover: #4fd3e2;
-  --accent-muted: rgba(46, 196, 214, 0.15);
-  --on-accent: #05262b;
+  --accent-hover: #55d4e3;
+  --accent-muted: rgba(46, 196, 214, 0.14);
+  --accent-ring: rgba(46, 196, 214, 0.4);
+  --on-accent: #04252a;
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   --success: #3fb27f;
   --warning: #e5a93b;
   --danger: #e5484d;
+  --danger-muted: rgba(229, 72, 77, 0.12);
   --info: #5b8def;
 
   /* timeline track colors (same in every theme) */
-  --clip-scene-a: #1f8e98;
-  --clip-scene-b: #3b6fd4;
-  --clip-fx: #7a5cc9;
+  --clip-scene-a: #1b8590;
+  --clip-scene-b: #3765c4;
+  --clip-fx: #7457c4;
   --clip-text: #4a5160;
-  --clip-camera: #9a6b2f;
-  --clip-voice: #3e9e6a;
-  --clip-music: #2e7a8f;
-  --clip-sfx: #7f8f3a;
-  --playhead: #e5484d;
+  --clip-camera: #94672e;
+  --clip-voice: #3a9764;
+  --clip-music: #2b7489;
+  --clip-sfx: #7a8a37;
+  --playhead: #ef4d52;
   --marker: #e5c33b;
 
   --font-ui: "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
-  --fs-xs: 10px;
-  --fs-sm: 11px;
+  --fs-xs: 10.5px;
+  --fs-sm: 11.5px;
   --fs-md: 12px;
   --fs-lg: 13px;
   --fs-xl: 16px;
 
-  --sp-1: 2px;
-  --sp-2: 4px;
-  --sp-3: 6px;
-  --sp-4: 8px;
-  --sp-5: 12px;
-  --sp-6: 16px;
-  --sp-7: 24px;
+  --r-sm: 4px;
+  --r-md: 5px;
+  --r-lg: 7px;
 
-  --r-sm: 3px;
-  --r-md: 4px;
-  --r-lg: 8px;
-
-  --h-compact: 24px;
-  --h-form: 28px;
-  --h-dialog: 32px;
+  --h-header: 30px;
+  --h-control: 26px;
+  --gutter: 4px;
 
   --dur-fast: 120ms;
   --dur-panel: 180ms;
 }
 
 [data-theme="light"] {
-  --bg-base: #eef0f3;
-  --bg-panel: #ffffff;
-  --bg-raised: #f6f7f9;
-  --bg-hover: #eceef2;
-  --bg-viewport: #1a1b1e;
-  --border: #dde0e5;
-  --border-strong: #c5c9d0;
-  --text-primary: #1d2127;
-  --text-secondary: #646b76;
-  --text-disabled: #a2a8b1;
+  --bg-base: #d9dce1;
+  --bg-panel: #f7f8fa;
+  --bg-raised: #eceef1;
+  --bg-input: #ffffff;
+  --bg-hover: #e2e5ea;
+  --bg-active: #d6dae0;
+  --bg-viewport: #17181b;
+  --border-subtle: #e3e6ea;
+  --border: #d3d7dd;
+  --border-strong: #b9bec7;
+  --text-primary: #1b1f25;
+  --text-secondary: #5b626d;
+  --text-muted: #868d98;
+  --text-disabled: #aeb3bb;
   --accent: #0e8fa0;
   --accent-hover: #0b7d8c;
   --accent-muted: rgba(14, 143, 160, 0.12);
+  --accent-ring: rgba(14, 143, 160, 0.35);
   --on-accent: #ffffff;
+  --shadow-pop: 0 10px 30px rgba(20, 24, 30, 0.18);
 }

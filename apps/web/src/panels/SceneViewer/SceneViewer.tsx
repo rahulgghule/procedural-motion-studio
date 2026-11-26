@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play, ScanLine, SkipBack, SkipForward } from "lucide-react";
 import { createRuntime, getScene, type Runtime } from "@pms/engine";
-import type { Aspect } from "@pms/shared";
+import { frameSize, type Aspect } from "@pms/shared";
+import { useEditor } from "../../editor/EditorContext";
 import { timecode } from "../../lib/timecode";
-import { Icon } from "../../ui/Icon";
 
 const ASPECT_RATIO: Record<Aspect, number> = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 };
 
@@ -13,57 +14,43 @@ function shortGpu(s: string): string {
 }
 
 /**
- * Scene Viewer monitor. Uses the same deterministic runtime as export:
- * whatever time is shown here is exactly what that frame exports as.
+ * Viewport panel. Uses the same deterministic runtime as export: the frame
+ * shown at a time is exactly what that frame exports as. Each instance owns
+ * its own WebGL canvas, so several viewports can be open at once.
  */
-export function SceneViewer(props: {
-  sceneId: string;
-  time: number;
-  duration: number;
-  fps: number;
-  seed: number;
-  aspect: Aspect;
-  playing: boolean;
-  onTogglePlay: () => void;
-  onSeek: (t: number) => void;
-}) {
+export function SceneViewer() {
+  const ed = useEditor();
+  const { time, settings } = ed;
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const runtimeRef = useRef<Runtime | null>(null);
-  const timeRef = useRef(props.time);
-  timeRef.current = props.time;
+  const timeRef = useRef(time);
+  timeRef.current = time;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [safe, setSafe] = useState(true);
   const [gpu, setGpu] = useState("");
 
-  // Fit the frame inside the stage keeping the output aspect ratio.
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const r = ASPECT_RATIO[props.aspect];
-      const pad = 16;
-      const sw = el.clientWidth - pad * 2;
-      const sh = el.clientHeight - pad * 2;
-      const w = Math.max(16, Math.min(sw, sh * r));
+    const fit = () => {
+      const r = ASPECT_RATIO[settings.aspect];
+      const pad = 20;
+      const sw = Math.max(16, el.clientWidth - pad * 2);
+      const sh = Math.max(16, el.clientHeight - pad * 2);
+      const w = Math.min(sw, sh * r);
       setBox({ w: Math.floor(w), h: Math.floor(w / r) });
-    });
+    };
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
+    fit();
     return () => ro.disconnect();
-  }, [props.aspect]);
+  }, [settings.aspect]);
 
-  // (Re)build the runtime when the scene or seed changes.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rt = createRuntime(getScene(props.sceneId), {
-      canvas,
-      width: Math.max(16, Math.round(box.w * dpr)) || 1280,
-      height: Math.max(16, Math.round(box.h * dpr)) || 720,
-      seed: props.seed,
-      quality: "preview",
-    });
+    const rt = createRuntime(getScene(ed.sceneId), { canvas, width: 640, height: 360, seed: settings.seed, quality: "preview" });
     runtimeRef.current = rt;
     setGpu(rt.gpuInfo());
     rt.renderAt(timeRef.current);
@@ -71,9 +58,7 @@ export function SceneViewer(props: {
       rt.dispose();
       runtimeRef.current = null;
     };
-    // box is intentionally not a dependency: size changes use resize() below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.sceneId, props.seed]);
+  }, [ed.sceneId, settings.seed]);
 
   useEffect(() => {
     const rt = runtimeRef.current;
@@ -81,43 +66,46 @@ export function SceneViewer(props: {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     rt.resize(Math.round(box.w * dpr), Math.round(box.h * dpr));
     rt.renderAt(timeRef.current);
-  }, [box]);
+  }, [box, settings.seed]);
 
   useEffect(() => {
-    runtimeRef.current?.renderAt(props.time);
-  }, [props.time]);
+    runtimeRef.current?.renderAt(time);
+  }, [time]);
 
-  const frameStep = 1 / props.fps;
+  const step = 1 / settings.fps;
+  const { width, height } = frameSize(settings.resolution, settings.aspect);
   return (
-    <section className="panel" style={{ gridColumn: 1, gridRow: 1 }}>
-      <div className="panel-header">
-        Scene viewer
-        <span className="meta">Earth demo · seed {props.seed}</span>
-        <button className={`btn ghost icon`} title="Safe areas" onClick={() => setSafe((s) => !s)}
-          style={{ color: safe ? "var(--accent)" : undefined }}>
-          <Icon name="safe" size={14} />
-        </button>
-      </div>
+    <div className="viewer">
       <div className="viewer-stage" ref={stageRef}>
         <div className="viewer-frame" style={{ width: box.w, height: box.h }}>
           <canvas ref={canvasRef} />
           {safe && (<><div className="safe-area" /><div className="safe-area title" /></>)}
-          <div className="viewer-overlay mono">{props.aspect} · preview</div>
         </div>
+        <div className="viewer-badge mono">{settings.aspect} · {width}×{height} · preview</div>
       </div>
       <div className="transport">
-        <button className="btn ghost icon" title="Go to start (Home)" onClick={() => props.onSeek(0)}><Icon name="start" /></button>
-        <button className="btn ghost icon" title="Previous frame (←)" onClick={() => props.onSeek(Math.max(0, props.time - frameStep))}>‹</button>
-        <button className="btn ghost icon" title="Play / pause (Space)" onClick={props.onTogglePlay} style={{ color: "var(--accent)" }}>
-          <Icon name={props.playing ? "pause" : "play"} />
-        </button>
-        <button className="btn ghost icon" title="Next frame (→)" onClick={() => props.onSeek(Math.min(props.duration, props.time + frameStep))}>›</button>
-        <button className="btn ghost icon" title="Go to end (End)" onClick={() => props.onSeek(props.duration)}><Icon name="end" /></button>
-        <span className="tc mono">{timecode(props.time, props.fps)}</span>
-        <span className="hint" title={gpu} style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {shortGpu(gpu)}
-        </span>
+        <div className="transport-side" title={`Rendering on ${shortGpu(gpu) || "GPU"}`}>
+          <span className="frame-count mono">
+            <span className="muted">Frame</span> {Math.floor(time * settings.fps + 1e-6)}
+            <span className="muted"> / {Math.round(settings.duration * settings.fps)}</span>
+          </span>
+        </div>
+        <div className="transport-controls">
+          <button className="icon-btn" title="Go to start (Home)" onClick={() => ed.seek(0)}><SkipBack size={15} strokeWidth={1.75} /></button>
+          <button className="icon-btn" title="Previous frame (←)" onClick={() => ed.seek(Math.max(0, time - step))}><ChevronLeft size={16} strokeWidth={1.75} /></button>
+          <button className="play-btn" title="Play / pause (Space)" onClick={ed.togglePlay}>
+            {ed.playing ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
+          </button>
+          <button className="icon-btn" title="Next frame (→)" onClick={() => ed.seek(Math.min(settings.duration, time + step))}><ChevronRight size={16} strokeWidth={1.75} /></button>
+          <button className="icon-btn" title="Go to end (End)" onClick={() => ed.seek(settings.duration)}><SkipForward size={15} strokeWidth={1.75} /></button>
+        </div>
+        <div className="transport-side right">
+          <span className="timecode mono">{timecode(time, settings.fps)}</span>
+          <button className={`icon-btn ${safe ? "on" : ""}`} title="Safe areas" onClick={() => setSafe((s) => !s)}>
+            <ScanLine size={15} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

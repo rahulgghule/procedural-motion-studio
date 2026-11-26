@@ -1,26 +1,28 @@
+import { Cpu, Database, Film, Server } from "lucide-react";
 import type { HealthStatus } from "@pms/shared";
 
-export function StatusBar({ health, jobText }: { health?: HealthStatus; jobText: string }) {
+export function StatusBar({ health, jobText, panels }: { health?: HealthStatus; jobText: string; panels?: number }) {
   if (!health) return <footer className="statusbar">Connecting to server…</footer>;
   const db = health.database.status;
+  const dbClass = db === "connected" ? "ok" : db === "error" ? "err" : "warn";
   return (
     <footer className="statusbar">
-      <span>{jobText}</span>
+      <span className="status-item">{jobText}</span>
+      {panels !== undefined && <span className="status-item muted">{panels} / 6 panels</span>}
       <span className="spacer" />
-      <span><span className="dot ok" />Server</span>
-      <span title={health.database.message}>
-        <span className={`dot ${db === "connected" ? "ok" : db === "error" ? "err" : "warn"}`} />
-        Database {db === "connected" ? "connected" : db === "not-configured" ? "not set up" : "error"}
+      <span className="status-item"><Server size={12} /><span className="dot ok" />Server</span>
+      <span className="status-item" title={health.database.message}>
+        <Database size={12} /><span className={`dot ${dbClass}`} />
+        {db === "connected" ? "Database" : db === "not-configured" ? "Database not set up" : "Database error"}
       </span>
-      <span>
-        <span className={`dot ${health.ffmpeg.found ? "ok" : "err"}`} />
-        FFmpeg {health.ffmpeg.version ?? "missing"}
-        {health.ffmpeg.nvenc.length ? " · NVENC" : ""}
+      <span className="status-item">
+        <Film size={12} /><span className={`dot ${health.ffmpeg.found ? "ok" : "err"}`} />
+        FFmpeg {health.ffmpeg.version?.split("-")[0] ?? "missing"}{health.ffmpeg.nvenc.length ? " · NVENC" : ""}
       </span>
       {health.gpu && (
-        <span><span className="dot ok" />{health.gpu.name} · {Math.round(health.gpu.vramMb / 1024)} GB</span>
+        <span className="status-item"><Cpu size={12} />{health.gpu.name.replace("NVIDIA GeForce ", "")} · {Math.round(health.gpu.vramMb / 1024)} GB</span>
       )}
-      <span className="mono">v{health.version}</span>
+      <span className="status-item mono muted">v{health.version}</span>
     </footer>
   );
 }
