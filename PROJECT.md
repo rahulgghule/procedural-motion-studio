@@ -29,17 +29,17 @@
 | add, move or delete a file or folder | §6 Folder structure and §7 File map |
 | add or change a feature | §7, plus §8 / §9 / §10 if behavior changed |
 | add, remove or upgrade a dependency | §4 Tech stack |
-| change the database or a data format | §11 Data model (and add a migration in `db/migrations/`) |
+| change the database or a data format | §11 Data model (DB changes need a new file in `db/migrations/`) |
 | change a command, port or env variable | §12 |
 | make a design decision | §15 Decisions |
 | find a bug you can't fix now | §16 Known issues |
 | end a session | add 1–3 lines to §17 Session log, and update §2 |
 
 **Style rules:**
-- Keep it **short**: bullet points and tables, no essays. Each section should stay readable at a glance.
+- Keep it **short**: bullets and tables, no essays.
 - If a section grows past ~60 lines, move the detail to `docs/` and leave a 2-line summary plus a link.
 - Write facts about the **real code**, with paths. Planned items stay in §14 only.
-- Update `APP_VERSION` in `packages/shared/src/index.ts` and `version` in every `package.json` when a version starts.
+- Bump `APP_VERSION` (`packages/shared/src/index.ts`) and every `package.json` `version` when a version starts (`X.Y.0-dev`) and at release (`X.Y.0`).
 
 ### 1.3 Ready-made prompts for the owner
 
@@ -56,12 +56,12 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.2.0-dev** (in progress). v0.1 ✅ done |
-| **v0.2 progress** | 🟨 2 of 12 items done: Blender-style dock layout ✅, theme polish ✅ (§14). Next item: scene folder format |
-| **Next version** | v0.3: Asset library + Asset Review |
+| **Current version** | **v0.2.0**: Scene format + manual editor. All 12 items built and tested; the "Done when" test passes (2026-11-26) |
+| **v0.2 state** | ✅ Done. **Waiting for the owner's OK** to commit, tag `v0.2` and run `pnpm backup` |
+| **Next version** | **v0.3**: Asset library + Asset Review (§14) |
 | **Last stable tag** | `v0.1` (2026-11-26) |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
-| **Last updated** | 2026-11-26 (v0.1 build session) |
+| **Last updated** | 2026-11-26 (v0.2 build session) |
 
 ---
 
@@ -77,14 +77,14 @@
 5. Scenes go on a timeline. You edit by hand or by prompt, then AI review, then export (up to 4K, 16:9 / 9:16).
 
 **Core principles**
-1. **Deterministic:** a scene is a pure function of (time, seed, size). Preview = export = re-render later.
+1. **Deterministic:** a scene is a pure function of (scene data, time, seed, size). Preview = export = re-render later.
 2. **Reuse the engine and assets, never lock creativity.** The library is a toolbox, not fixed templates.
-3. **Separate parts:** object / behavior / camera / style / timeline.
-4. **Small context:** AI receives only the files it needs (per-part scene files). Never the whole project.
-5. **Every scene uses copies of assets** (copy-on-use), so library originals are never changed by a scene.
-6. **Asset quality first:** nothing enters the library without review, metadata, rating and approval.
+3. **Separate parts:** object / behavior / camera / style / timeline. A scene is saved as separate part files.
+4. **Small context:** AI receives only the part file it needs, never the whole project.
+5. **Copy-on-use:** a scene records copies of the asset manifests it uses, so library originals are never changed by a scene.
+6. **Asset quality first:** nothing enters the library without review, metadata, rating and approval (v0.3).
 7. **Every decision becomes training data** (ratings, approvals, edits), for future fine-tuning.
-8. **Provider-independent AI.** Models are added and switched in Settings.
+8. **Provider-independent AI.** Models are added and switched in Settings (v0.4).
 9. **Safe AI:** allowlisted tools only; generated code is sandboxed and tested.
 10. **This file is always true.**
 
@@ -96,7 +96,7 @@
   - **Claude Opus 5.5** for creative work, through the owner's **subscription via the headless Claude Code CLI** (no API key).
   - On failure or limit, the app **stops and asks**. It never auto-switches.
 - **Audio:** manual import only. AI voice is a later plug-in (v1.4).
-- **Look:** "Graphite Pro + Cyan" pro-editor theme (SPEC §9.6). Desktop feel (SPEC §9.7).
+- **Look:** "Graphite Pro + Cyan" pro-editor theme (SPEC §9.6), Blender-style dock layout (SPEC §9.8), desktop feel (SPEC §9.7).
 
 **Non-goals (for now):** training a custom model before the data exists; a vector database before metadata search is measured; thousands of fixed camera clips; an .exe installer; auto-switching models; AI voiceover.
 
@@ -109,15 +109,17 @@
 | Language | TypeScript 5.9 (strict) everywhere | One language and shared types |
 | Packages | pnpm 9.15 workspaces (monorepo) | Clear modules in one repo |
 | UI | React 18.3 + Vite 5.4 | Editor interface (React does **not** render the 3D scene) |
+| State | React context + `immer` 10 (immutable edits, undo history reducer) | Pure, testable project operations |
 | Icons | lucide-react 0.460 (outline, MIT) | Consistent professional icon set |
-| 3D/2D engine | Three.js 0.170 (custom deterministic runtime) | Scene rendering, shaders |
+| 3D/2D engine | Three.js 0.170: custom deterministic runtimes + `TransformControls` (gizmos) | Scene rendering, shaders, manual editing |
 | Fonts | Inter + JetBrains Mono via `@fontsource` (offline) | Design system |
-| Server | Node 22 + Fastify 5 (+ `tsx` to run TypeScript) | API, jobs, files, later agents |
-| Database | PostgreSQL 17 via `pg` 8 (SQL migrations) | Users, projects, later assets and usage |
-| Render harness | `playwright-core` 1.49 driving the **installed Edge/Chrome** (no extra download) | Headless, frame-accurate capture |
-| Encoding | FFmpeg 8 (PNG pipe → H.264 via **NVENC** or libx264) | MP4 output |
-| Validation | zod 3 (shared schemas) | Validates API inputs |
-| Tests | vitest 2 (engine + web layout logic) + `test:determinism` script | Engine purity, layout operations, determinism |
+| Server | Node 22 + Fastify 5 (+ `tsx` to run TypeScript) | API, project storage, jobs, later agents |
+| Database | PostgreSQL 17 via `pg` 8 (SQL migrations) | Users, workspaces, project index; later assets and usage |
+| Render harness | `playwright-core` 1.49 driving the **installed Edge/Chrome** | Headless, frame-accurate capture |
+| Encoding | FFmpeg 8: PNG pipe → H.264 (**NVENC** or libx264) + AAC audio mix (`filter_complex`) | MP4 output |
+| Audio | Web Audio API (preview), ffprobe + ffmpeg (duration, waveform peaks) | Voice and music clips |
+| Validation | zod 3 (shared schemas; the server validates every saved project) | Never trust client data |
+| Tests | vitest 2 (shared, engine, rendering, web) + `test:determinism` script | Pure logic + determinism |
 | Planned | LangGraph.js (v0.5), Ollama, Gemini, Claude CLI (v0.4), pgvector (v0.8) | See §14 |
 
 **Hardware target:** Windows 11, NVIDIA RTX 4060 Laptop (8 GB VRAM), NVENC (H.264/HEVC/AV1).
@@ -127,28 +129,34 @@
 ## 5. Architecture
 
 ```
-Browser window (Edge --app, F11 full screen)
- └─ apps/web  (React UI: TopBar · SceneViewer · ExportPanel · Timeline · StatusBar)
-      │  uses packages/engine directly for the live preview (WebGL on the RTX GPU)
-      │  /api/*  ──(Vite proxy)──►  apps/server  (Fastify, 127.0.0.1:4310)
-      │                              ├─ /api/health     → system/probe.ts (DB, FFmpeg, NVENC, GPU, browser)
-      │                              ├─ /api/export     → routes/exportJobs.ts → packages/rendering
-      │                              └─ db/ (pg pool, migrations on start)
-      │
-packages/rendering ── launches headless Edge ──► apps/web/render.html (same engine, same scene)
-      │   for frame i: renderFrame(t = i/fps) → PNG → FFmpeg stdin → MP4 in studio-data/renders/
+Browser window (Edge --app, F11)
+ └─ apps/web (React)
+      Providers: Toast → Dialog → ContextMenu → ProjectProvider (store, undo, autosave) → EditorProvider (time, selection, actions, shortcuts)
+      Shell: TopBar (menu bar, project menu, workspace tabs, undo/redo, Layouts, Export) · DockArea (up to 6 panels) · StatusBar
+      Panels: Viewport · Timeline · Inspector · Asset library · Asset preview · Export · AI chat (placeholder)
+      Viewport/preview use packages/engine createDocRuntime (WebGL on the RTX GPU)
+      │  /api/* ──(Vite proxy)──► apps/server (Fastify, 127.0.0.1:4310)
+      │                            ├─ /api/projects…   → projects/store.ts (studio-data/projects/<id>/ part files) + DB mirror
+      │                            ├─ /api/projects/:id/audio → projects/audio.ts (save, ffprobe, peaks)
+      │                            ├─ /api/export      → routes/exportJobs.ts → packages/rendering
+      │                            └─ /api/health      → system/probe.ts
+packages/rendering ── headless Edge ──► apps/web/render.html?project=<id> (same engine)
+      for frame i: renderFrame(t = i/fps) → PNG → FFmpeg (+ audio clips via filter_complex) → MP4
 ```
 
-**Preview flow:** `App` holds `time` → `SceneViewer` calls `runtime.renderAt(time)`. Playback only advances `time`; the scene never reads a clock.
+**Edit flow:**
+1. A UI action calls `store.apply(op, key)` with a pure op from `project/ops.ts`.
+2. The undo reducer (`project/history.ts`) records it; the same `key` within 800 ms counts as one step (so a drag is one undo).
+3. Autosave runs 1.5 s later: `PUT /api/projects/:id`. The server validates with zod and writes the part files and history snapshots.
+
+**Preview flow:**
+1. `EditorProvider.time` (global) is turned into a scene and local time with `locate()`.
+2. The Viewport calls `runtime.setDoc(scene)` (it only rebuilds what changed), then `renderAt(local)`.
 
 **Export flow:**
-1. `POST /api/export` creates a job (queued, one at a time).
-2. `exportVideo()` launches the browser and opens `render.html?scene&w&h&seed`.
-3. The page warms up the GPU (6 renders).
-4. For each frame: `window.__studio.renderFrame(t)` returns a PNG, which goes straight to FFmpeg.
-5. The UI polls `GET /api/export/:id` for progress.
-
-**Future (planned):** agents (LangGraph) live in `packages/agent`, the model router in `packages/models`, the asset library in `packages/assets`, and scene folders under `studio-data/projects/*/scenes/*` (§14).
+1. The project is saved first.
+2. `POST /api/export {projectId}`; the server reads the project from disk and builds the audio mix.
+3. The render page draws every frame of every scene; FFmpeg encodes video and audio together.
 
 ---
 
@@ -156,27 +164,27 @@ packages/rendering ── launches headless Edge ──► apps/web/render.html 
 
 ```
 Automating Youtube/
-├── procedural-motion-studio/          ← APP CODE (Git repo)
-│   ├── PROJECT.md                     ← this file (master)
-│   ├── PRODUCT_OVERVIEW.md            ← business/product overview (non-technical)
-│   ├── CHANGELOG.md                   ← per-version changes
-│   ├── CLAUDE.md                      ← pointer: "read PROJECT.md first"
-│   ├── README.md                      ← quick start
-│   ├── docs/SPEC.md                   ← full detailed design (read sections on demand)
-│   ├── docs/design-reference/         ← UI look reference image
-│   ├── apps/web/                      ← React UI + render target (Vite)
-│   │   └── src/{dock,editor,panels,layout,ui,styles,api,lib,render,workspaces}
-│   ├── apps/server/                   ← Fastify API, jobs, DB, scripts
-│   ├── packages/shared/               ← shared types, zod schemas, APP_VERSION
-│   ├── packages/engine/               ← deterministic runtime, RNG, scenes, shaders
-│   ├── packages/rendering/            ← headless browser capture + FFmpeg export
-│   ├── db/migrations/                 ← SQL migrations (001_init.sql …)
-│   └── scripts/                       ← setup-db, backup, launcher, shortcut, icons
-└── studio-data/                       ← YOUR DATA (not in Git; backed up by `pnpm backup`)
-    ├── library/  review-queue/  themes/  projects/  datasets/   (filled from v0.2+)
-    ├── renders/                       ← exported videos
-    ├── backups/                       ← backup snapshots (date_version)
-    └── tmp/
+├── procedural-motion-studio/            ← APP CODE (Git repo)
+│   ├── PROJECT.md · PRODUCT_OVERVIEW.md · CHANGELOG.md · CLAUDE.md · README.md
+│   ├── docs/SPEC.md · docs/design-reference/
+│   ├── apps/web/src/
+│   │   ├── App.tsx  main.tsx  render/main.ts (headless render page)
+│   │   ├── project/   (ops.ts, history.ts, ProjectContext.tsx: store, undo, autosave)
+│   │   ├── editor/    (EditorContext.tsx: time, selection, actions, shortcuts; audioPreview.ts)
+│   │   ├── dock/      (Blender-style layout: layoutTree, DockArea, PanelFrame, presets, saved layouts)
+│   │   ├── panels/    (SceneViewer, Timeline, Inspector, ExportPanel, AssetPreview, Placeholder/{Assets,Ai})
+│   │   ├── layout/    (TopBar, MenuBar, ProjectMenu, LayoutMenu, StatusBar, Splash)
+│   │   ├── ui/        (Toast, Dialog, ContextMenu, MenuList, Popover, ScrubInput, Segmented, theme, Icon)
+│   │   └── styles/    (tokens.css, app.css, editor.css)
+│   ├── apps/server/src/ (index, config, routes/{exportJobs,projects}, projects/{store,audio}, db/, system/, scripts/)
+│   ├── packages/shared/src/  (index.ts export schema; scene/: types, keyframes, timeline, assets, templates, schema)
+│   ├── packages/engine/src/  (rng, runtime (code scenes), docRuntime (data scenes), assets/, scenes/, shaders/)
+│   ├── packages/rendering/src/ (browser, ffmpeg, audioMix, exportVideo)
+│   ├── db/migrations/ · scripts/
+└── studio-data/                         ← YOUR DATA (not in Git; `pnpm backup`)
+    ├── projects/<id>/                   ← one folder per project (format: §11.2)
+    ├── renders/  backups/  tmp/
+    └── library/  review-queue/  themes/  datasets/   (filled from v0.3+)
 ```
 
 ---
@@ -186,113 +194,114 @@ Automating Youtube/
 | Feature | Files |
 |---|---|
 | App version | `packages/shared/src/index.ts` (`APP_VERSION`), all `package.json` |
-| Export options (resolutions, fps, aspect, encoder, quality), API schema | `packages/shared/src/index.ts` (`frameSize`, `ExportRequestSchema`) |
-| Seeded random numbers | `packages/engine/src/rng.ts` |
-| Scene contract (`SceneModule`, `evaluate(t)`) | `packages/engine/src/types.ts` |
-| Deterministic runtime (renderer, camera, `renderAt`) | `packages/engine/src/runtime.ts` |
-| Earth demo scene (planet, clouds, atmosphere, stars) | `packages/engine/src/scenes/earthDemo.ts` |
-| Noise shader (simplex + fBm) | `packages/engine/src/shaders/noise.ts` |
-| Scene registry | `packages/engine/src/scenes/index.ts` |
-| Engine unit tests | `packages/engine/src/engine.test.ts` |
-| App shell (splash, health polling, workspace switch, right-click block) | `apps/web/src/App.tsx` |
-| Shared editor state (time, playback loop, settings, export job, keyboard shortcuts) | `apps/web/src/editor/EditorContext.tsx` (`useEditor()`) |
-| **Dock layout logic** (split tree: split/duplicate, close, collapse, resize, change type, validate; max 6) | `apps/web/src/dock/layoutTree.ts` (+ `layoutTree.test.ts`) |
-| Layout presets (**Studio = default, all 6 panels**, Editing, Simple, Two timelines) | `apps/web/src/dock/presets.ts` (`DEFAULT_PRESET`) |
-| Layout state, remembered per browser (localStorage `pms.layout.edit.v2`) + saved-layout actions | `apps/web/src/dock/useLayout.ts` |
-| Named saved layouts (save, replace by name, delete, validate; localStorage `pms.layouts.saved.v1`) | `apps/web/src/dock/savedLayouts.ts` |
-| Dock renderer + drag splitters | `apps/web/src/dock/DockArea.tsx` |
-| Panel header (type dropdown, split right/down, collapse, always-visible X) + compact "too small" mode | `apps/web/src/dock/PanelFrame.tsx` |
-| Panel type registry (type → label, icon, component) | `apps/web/src/dock/panelRegistry.tsx` |
-| Top bar (identity · workspace tabs · Layouts menu, AI status, full screen · Export) | `apps/web/src/layout/TopBar.tsx` |
-| Layouts menu (presets, saved layouts, save current, reset to default) | `apps/web/src/layout/LayoutMenu.tsx` |
-| Dropdown popover (outside click / Esc closes) | `apps/web/src/ui/Popover.tsx` |
-| Status bar (job, panel count, server, DB, FFmpeg, GPU, version) | `apps/web/src/layout/StatusBar.tsx` |
-| Splash screen | `apps/web/src/layout/Splash.tsx` |
-| Viewport panel (canvas, safe areas, transport, timecode) | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
-| Timeline panel (toolbar, track headers, ruler, clip, playhead, scrub) | `apps/web/src/panels/Timeline/Timeline.tsx` |
-| Export panel UI + job polling | `apps/web/src/panels/ExportPanel/ExportPanel.tsx`, `useExport.ts` |
-| Properties panel (scene, output, system info, seed) | `apps/web/src/panels/Properties/PropertiesPanel.tsx` |
-| Asset library / AI chat panels (placeholders until v0.3 / v0.4) | `apps/web/src/panels/Placeholder/AssetsPanel.tsx`, `AiPanel.tsx` |
-| Placeholder workspaces (Plan, Assets, Review, Render) | `apps/web/src/workspaces/ComingSoon.tsx` |
-| Design tokens (colors, fonts, spacing, surface levels; dark + light) | `apps/web/src/styles/tokens.css` |
-| Component, dock and layout styles | `apps/web/src/styles/app.css` |
-| Segmented control | `apps/web/src/ui/Segmented.tsx` |
-| Logo (UI icons come from `lucide-react`) | `apps/web/src/ui/Icon.tsx`, `apps/web/public/icons/`, `scripts/assets/motion-studio.ico` |
+| Export request schema, resolutions, fps | `packages/shared/src/index.ts` (`ExportRequestSchema`, `frameSize`) |
+| Scene/project data types | `packages/shared/src/scene/types.ts` |
+| Keyframe sampling, easing, upsert | `packages/shared/src/scene/keyframes.ts` |
+| Timeline math (scene layout, locate time) | `packages/shared/src/scene/timeline.ts` |
+| Built-in asset definitions (params, manifests) | `packages/shared/src/scene/assets.ts` |
+| Scene templates, new project, ids, slugs | `packages/shared/src/scene/templates.ts` |
+| Server validation of saved projects | `packages/shared/src/scene/schema.ts` |
+| Data-driven scene runtime (setDoc, renderAt, pick, draw) | `packages/engine/src/docRuntime.ts` |
+| Built-in asset implementations | `packages/engine/src/assets/{objects,backgrounds,particles}.ts`, registry `assets/index.ts` |
+| Code-scene runtime + Earth demo (tests) | `packages/engine/src/runtime.ts`, `scenes/earthDemo.ts` (also holds the shared Earth/star shaders) |
+| Seeded RNG, noise shader | `packages/engine/src/rng.ts`, `shaders/noise.ts` |
+| **Project edits** (scenes, objects, transforms, keys, camera, audio) | `apps/web/src/project/ops.ts` (+ `ops.test.ts`) |
+| Undo/redo history (coalescing) | `apps/web/src/project/history.ts` (+ test) |
+| Project store: load/open/create, autosave, unsaved guard, window title, audio import, history restore | `apps/web/src/project/ProjectContext.tsx` |
+| Editor state: time, playback, selection, gizmo mode, actions, keyboard shortcuts | `apps/web/src/editor/EditorContext.tsx` |
+| Audio preview playback | `apps/web/src/editor/audioPreview.ts` |
+| Viewport: picking, gizmos (W/E/R), drop assets, right-click | `apps/web/src/panels/SceneViewer/SceneViewer.tsx` |
+| Timeline: scene clips (reorder, trim), key rows (drag, easing), audio tracks (move, trim, drop import) | `apps/web/src/panels/Timeline/Timeline.tsx` |
+| Inspector (object, scene, camera, lighting, background, particles, history, audio clip, keyframe) | `apps/web/src/panels/Inspector/InspectorPanel.tsx`, `fields.tsx` |
+| Asset library panel (built-ins: search, categories, add, drag) | `apps/web/src/panels/Placeholder/AssetsPanel.tsx` |
+| Asset preview panel | `apps/web/src/panels/AssetPreview/AssetPreviewPanel.tsx` |
+| Export panel (project output, encoding, range) + job polling | `apps/web/src/panels/ExportPanel/ExportPanel.tsx`, `useExport.ts` |
+| Dock layout (split tree, presets, saved layouts, compact mode) | `apps/web/src/dock/*` (`layoutTree.ts` + tests, `useLayout.ts`, `savedLayouts.ts`, `presets.ts`, `DockArea.tsx`, `PanelFrame.tsx`, `panelRegistry.tsx`) |
+| Menu bar (File/Edit/View/Scene/Timeline/Help) | `apps/web/src/layout/MenuBar.tsx` |
+| Project menu (switch, new, rename) | `apps/web/src/layout/ProjectMenu.tsx` |
+| Top bar, Layouts menu, status bar (save state), splash | `apps/web/src/layout/{TopBar,LayoutMenu,StatusBar,Splash}.tsx` |
+| Toasts, dialogs (prompt/confirm/info), right-click menus, menu items | `apps/web/src/ui/{Toast,Dialog,ContextMenu,MenuList,Popover}.tsx` |
+| Drag-to-change number field, segmented control, theme switch | `apps/web/src/ui/{ScrubInput,Segmented}.tsx`, `ui/theme.ts` |
+| Design tokens, base styles, editor component styles | `apps/web/src/styles/{tokens,app,editor}.css` |
+| Headless render page (project or code scene; `view=1` live) | `apps/web/render.html`, `apps/web/src/render/main.ts` |
 | API client | `apps/web/src/api/client.ts` |
-| Timecode formatting | `apps/web/src/lib/timecode.ts` |
-| Headless render target page | `apps/web/render.html`, `apps/web/src/render/main.ts` |
-| Installable app window (PWA) | `apps/web/public/manifest.webmanifest`, `apps/web/public/sw.js`, `apps/web/src/main.tsx` |
-| Vite config (ports, `/api` proxy, two pages) | `apps/web/vite.config.ts` |
-| Server entry, routes registration | `apps/server/src/index.ts` |
-| Config, env, data paths | `apps/server/src/config.ts`, `.env.example` |
-| Export jobs API + open folder | `apps/server/src/routes/exportJobs.ts` |
-| Health checks | `apps/server/src/system/probe.ts` |
-| Database pool + migrations | `apps/server/src/db/index.ts`, `apps/server/src/db/migrate-cli.ts`, `db/migrations/*.sql` |
-| Determinism test | `apps/server/src/scripts/determinism.ts` |
-| Browser launch + frame capture | `packages/rendering/src/browser.ts` |
-| FFmpeg encoder args + pipe | `packages/rendering/src/ffmpeg.ts` |
-| Export orchestration | `packages/rendering/src/exportVideo.ts` |
-| DB setup (owner runs it) | `scripts/setup-db.ps1` |
-| Backup | `scripts/backup.mjs` |
-| Launcher + desktop shortcut | `scripts/start-studio.ps1`, `scripts/create-desktop-shortcut.ps1` |
-| Icon generation | `scripts/make-icons.mjs` |
+| Server entry, config, env | `apps/server/src/index.ts`, `config.ts`, `.env.example` |
+| Project storage on disk + DB mirror + history snapshots | `apps/server/src/projects/store.ts` |
+| Audio upload (validation, ffprobe, peaks) | `apps/server/src/projects/audio.ts` |
+| Project API routes | `apps/server/src/routes/projects.ts` |
+| Export jobs (project or code scene), open folder | `apps/server/src/routes/exportJobs.ts` |
+| Audio mix filter graph | `packages/rendering/src/audioMix.ts` (+ test) |
+| Browser capture, FFmpeg pipe, export orchestration | `packages/rendering/src/{browser,ffmpeg,exportVideo}.ts` |
+| Health checks, DB pool + migrations, determinism test | `apps/server/src/system/probe.ts`, `db/`, `scripts/determinism.ts` |
+| Scripts: DB setup, backup, launcher, shortcut, icons | `scripts/*` |
 
 ---
 
 ## 8. Frontend (how it works)
 
-- **Entry:** `main.tsx` loads fonts, `tokens.css`, `app.css`, renders `<App/>`, and registers `sw.js`.
-- **Shell:** `App` = top bar (40px) + workspace + status bar (24px), with a fixed full-screen grid and no page scroll. The Edit workspace is a `DockArea`; other workspaces are placeholders.
-- **Dock layout (Blender-style), detail in SPEC §9.8:**
-  - The layout is a **split tree**. A `row` split = children side by side; a `column` split = stacked. Each split has its own size weights, so every row and column has independent proportions.
-  - **Per panel:** type dropdown (Viewport, Timeline, Export, Asset library, Properties, AI chat), split right or down (duplicates the panel), collapse (becomes a 30px strip; click to restore), close. Max **6** panels.
-  - **Splitters:** 4px gutters between cells. Drag to resize (min 64px). A splitter next to a collapsed panel is locked.
-  - **Rules** (in `layoutTree.ts`): you can't collapse the last expanded panel in a split; closing unwraps single-child splits; flex weights are normalized over expanded children.
-  - **Default:** the "Studio" preset with all 6 panels (Assets · Viewport · Properties / Timeline · Export · AI chat).
-  - **Small panels:** under 220×120 px a panel switches to compact mode (icon + X in the header; body shows "Too small · Remove"). Under 300 px wide, the split buttons hide. The X is always visible.
-  - **Narrow panels adapt:** the timeline ruler picks 1/2/5/10 s label spacing from its width; track headers become icons under 480 px; the viewport transport drops side info under 460 px.
-  - **Saving:** the current layout is remembered per browser (validated on load). The **Layouts** menu offers presets, **named saved layouts** (save, replace same name, restore, delete) and "Reset to default".
-- **Top bar:** three groups. Left = logo, app name, project. Centre = workspace tabs with an accent underline. Right = Layouts, AI status, full screen │ Export. One control height (28px). The version appears only in the status bar.
-- **State:** `EditorProvider` (`editor/EditorContext.tsx`) holds `time`, `playing`, `settings` (export settings, which also drive the preview aspect and seed), `health` and the export job. Every panel instance uses `useEditor()`, so duplicate panels stay in sync.
-- **Playback:** a `requestAnimationFrame` loop in `EditorProvider` advances `time` and loops at the duration. Seeking pauses and snaps to frames.
-- **Preview rendering:**
-  - Each Viewport panel owns its own runtime and WebGL canvas, created per scene and seed.
-  - A `ResizeObserver` fits the 16:9 / 9:16 / 1:1 frame; the drawing buffer is the CSS size × device pixel ratio (max 2).
-- **Desktop feel (v0.1 part):**
-  - no text selection or page scroll; browser right-click menu disabled
-  - shortcuts: Space (play), Home/End, ←/→ (one frame); F11 and a button for full screen
-  - splash screen with system checks; status bar
-- **Styling rule:** components use only CSS variables from `tokens.css`. The theme is switched by `<html data-theme>`. Track colors are tokens.
+- **Providers:** `App.tsx` wraps Toast → Dialog → ContextMenu → `ProjectProvider` → `EditorProvider` → `Shell` (TopBar, DockArea, StatusBar).
+- **Project store** (`ProjectContext`):
+  - On start it opens the last project (localStorage `pms.lastProject`), else the newest, else creates "My first project".
+  - `apply(op, key)` goes through the undo reducer. **Autosave** runs 1.5 s after the last edit.
+  - A `beforeunload` guard warns about unsaved changes; the window title shows `● Name` while dirty.
+- **Editor state** (`EditorContext`):
+  - Global `time` with real-time playback (stops at the end). `locate()` gives `currentScene` and `localTime`.
+  - `selection`: none | scene | object | camera | audio | key. `gizmo`: translate / rotate / scale.
+  - `exportOpts`, `previewAsset`, and **`actions`** (add/duplicate/delete scene, add asset, delete/duplicate selection, import audio, new project, export, shortcuts). Menus, shortcuts and right-click menus all use these actions.
+- **Viewport:**
+  - One `createDocRuntime` per viewport; `setDoc` on every edit.
+  - **Click** picks an object (raycast); `TransformControls` attaches to the selected object.
+  - On `objectChange` it calls `setTransform` (auto-key if the property is animated). The gizmo's `change` event only calls `draw()` (re-evaluating there would reset the drag).
+  - Accepts dragged assets (`application/x-pms-asset`).
+- **Inspector:** fields use `ScrubInput` (drag left/right, click to type) and ◆ key buttons (add or remove a key at the playhead). Rotation is shown in degrees and stored in radians.
+- **Timeline:**
+  - Pixels per second are fit to width (adaptive ruler).
+  - Drags are window-level and snap to frames; the scale is frozen during a drag.
+  - Rows: Scenes, key rows (selected object's position/rotation/scale, or the camera when a scene is selected), Voice, Music.
+- **Shortcuts:** see `SHORTCUTS` in `EditorContext.tsx` (Space, J/K/L, ←/→, Home/End, W/E/R, Esc, Del, Ctrl+D/Z/Y/S/E, F11).
+- **Dock layout:** SPEC §9.8 (split tree, ≤6 panels, saved layouts, compact mode). Panel types: Viewport, Timeline, Export, Asset library, Asset preview, Inspector, AI chat.
+- **Styling:** CSS variables only (`tokens.css`); dark/light via `<html data-theme>` (View menu, localStorage `pms.theme`).
 
 ## 9. Backend (how it works)
 
-- **Fastify** on `127.0.0.1:4310` (localhost only). Vite proxies `/api` to it.
-- **Config:** `config.ts` loads `.env` (`process.loadEnvFile`) and resolves `studio-data` (default `../studio-data`), then creates the `renders/`, `backups/` and `tmp/` folders.
-- **Routes:**
-  - `GET /api/health`: version, database status, FFmpeg version and NVENC encoders, GPU (`nvidia-smi`), render browser path. Slow probes are cached.
-  - `POST /api/export`: validates with zod and queues a job. Jobs run **one at a time** (a promise chain), with in-memory job state.
-  - `GET /api/export/:id`: job progress (`status`, `frame/totalFrames`, `encoderUsed`, `outputPath`, `error`).
-  - `POST /api/open-folder`: opens Explorer with the file selected. **Only paths inside `studio-data/renders`** are allowed.
-- **Database:**
-  - The pool is created only if `DATABASE_URL` is set.
-  - On start it applies pending `db/migrations/*.sql` inside a transaction, tracked in `schema_migrations`.
-  - If no database is set up, the app still works and the status bar shows "Database not set up".
+- **Fastify** on `127.0.0.1:4310` (localhost only); Vite proxies `/api`. `config.ts` loads `.env` and resolves `studio-data`.
+- **Projects API** (`routes/projects.ts`):
+
+  | Route | Does |
+  |---|---|
+  | `GET /api/projects` | List projects |
+  | `POST /api/projects {name}` | Create (slug id + default Earth scene) |
+  | `GET /api/projects/:id` | Read (assembled from part files) |
+  | `PUT /api/projects/:id` | Validate (zod) and write; deleted scenes' folders are removed |
+  | `GET /api/projects/:id/scenes/:sid/history` and `…/history/:file` | List snapshots / read one |
+  | `POST /api/projects/:id/audio` | Upload: raw body, `x-filename` header, mp3/wav/m4a/aac/ogg/opus/flac, ≤500 MB → `{file, duration, peaks}` |
+  | `GET /api/projects/:id/file?path=…` | Stream a file; the path must stay inside the project folder |
+
+- **Export API:**
+  - `POST /api/export` with `{projectId, …output, encoder, quality}` (whole timeline + audio), or `{sceneId, duration, seed, …}` (code scene, used by tests).
+  - Jobs run one at a time and are kept in memory; poll with `GET /api/export/:id`.
+  - `POST /api/open-folder` only allows paths inside `renders/`.
+- **DB:** the pool exists only if `DATABASE_URL` is set; migrations run on start. `store.ts` mirrors each project in the `projects` table (best effort: the folder is the source of truth).
 
 ## 10. Engine and rendering
 
-- **Scene contract:** `SceneModule { id, name, duration, setup(ctx) → { evaluate(t), resize?, dispose } }`.
-  - `evaluate(t)` must set the **whole** state from `t`: no deltas, no `Date`, no `Math.random`.
-  - Use `ctx.rng` (seeded, with `fork(label)` for independent streams).
-  - Sizes that depend on resolution (for example point sizes) scale with `height/1080`, so 4K matches the preview.
-- **Runtime:** `createRuntime(module, {canvas, width, height, seed, quality, preserveDrawingBuffer})` → `renderAt(t)`, `resize`, `gpuInfo`, `dispose`. Pixel ratio is 1 (the caller passes real pixels). WebGL dithering is off.
-- **Earth demo:** shader-based procedural planet (fBm continents, ice, specular oceans, night city lights, rim light), cloud layer, back-face atmosphere glow, 3,000–4,500 seeded twinkling stars, 23.4° tilt, 10 s camera dolly. No texture files.
+- **Data scenes** (`docRuntime.ts`):
+  - Built from a `SceneDoc`. Background, particles and objects come from `ASSET_IMPL`.
+  - `setDoc` reconciles: `setParams` updates in place when possible, otherwise the asset is rebuilt. A seed change rebuilds everything.
+  - Each object gets RNG `createRng(seed).fork("obj:"+id)`, so adding an object never changes another one.
+  - `renderAt(t)`: lighting (sun from azimuth/elevation), camera (keys for position/target), each object's transform from base or keys (`sampleVec3`), then `asset.update(t, env)`.
+- **Asset contract** (`assets/types.ts`): `factory(ctx, params) → { root, update(t, env), setParams?(p): boolean, dispose() }`. `env.pxScale = height/1080` keeps point sizes equal at 4K.
+- **Built-in assets:**
+  - Objects: earth, planet, sphere, box, torus, ring.
+  - Backgrounds: starfield, nebula, solid.
+  - Particles: dust.
+  - Metadata and parameters live in `shared/scene/assets.ts`.
+- **Determinism rules:** no `Math.random`/`Date` in scenes; state is a function of `t`; WebGL dithering is off; the render page warms up shaders. The test passes within ±1 level (§16).
 - **Export:**
-  - Edge/Chrome headless with `--use-angle=d3d11` uses the RTX GPU.
-  - PNG frames are piped to FFmpeg: `h264_nvenc -preset p5 -tune hq -rc vbr -cq {28|21|17}`, or `libx264 -crf {26|20|16}`.
-  - Output is `yuv420p` with `+faststart`.
-  - File name: `<scene>_<W>x<H>_<fps>fps_<timestamp>.mp4`.
-- **Measured speed (RTX 4060):** 1080p ≈ 16 fps (3 s of video in 5.7 s); 4K ≈ 6 fps.
-- **Determinism result:** frames match across browser sessions to within ±1 level on ≤0.002% of values. The cause is the GPU driver swapping in an optimized shader build, which is invisible. The test allows max 1 level on ≤0.01% of values (§16).
+  - Edge headless (`--use-angle=d3d11`) renders on the RTX GPU.
+  - Video: PNG frames → FFmpeg `h264_nvenc` (cq 28/21/17) or `libx264` (crf 26/20/16).
+  - Audio: `buildAudioMix()` trims (`atrim`), sets volume, fades (`afade`), positions each clip (`adelay`), mixes them (`amix normalize=0`) and pads or trims to the exact video length. Encoded as AAC 192k.
+- **Measured (RTX 4060):** 1080p ≈ 16 fps render; a 3-scene 19 s project with audio exports correctly (570 frames, AAC stereo).
 
 ## 11. Data model
 
@@ -304,36 +313,38 @@ Automating Youtube/
 | Host / port | `localhost` / `5432` (local only) |
 | Database | `motion_studio` |
 | App user | `pms` (owns `motion_studio`; the only account the app uses) |
-| App password | **only in `.env`** → `DATABASE_URL=postgres://pms:<password>@localhost:5432/motion_studio`. A random value generated at setup |
-| Admin user | `postgres` (the owner's install account). Its password is known only to the owner and is **not stored** by the app. Used only by `scripts/setup-db.ps1` |
+| App password | **only in `.env`** → `DATABASE_URL=postgres://pms:<password>@localhost:5432/motion_studio` (random, generated at setup) |
+| Admin user | `postgres` (owner's install account). Its password is known only to the owner, **not stored** by the app; used only by `scripts/setup-db.ps1` |
 
-**How it's used:**
-- Only the server connects (`apps/server/src/db/index.ts`: a `pg` pool from `DATABASE_URL`).
-- Pending migrations in `db/migrations/` are applied on start.
-- The browser never talks to the database, and no credentials exist in frontend code.
+- Only the server connects (`apps/server/src/db/index.ts`). The browser never touches the DB, and no credentials exist in frontend code.
+- `.env` is git-ignored; `.env.example` is the template. **Never** write a real password into docs, code or commits (the repo is on GitHub).
+- **Reset:** run `scripts/setup-db.ps1` (new random `pms` password, rewrites `.env`, runs migrations), or edit `.env`. Then restart.
+- **pgAdmin:** host `localhost`, port `5432`, user `pms`, password from `.env`, database `motion_studio`.
 
-**Where the credentials live:**
-- `procedural-motion-studio/.env` holds the real values. It's git-ignored (check with `git check-ignore .env`).
-- `.env.example` is the template with placeholders, committed.
-- **Never** write a real password into `PROJECT.md`, `docs/`, code or commits (the repo is pushed to GitHub).
+### 11.2 Project folder (`studio-data/projects/<id>/`)
 
-**How to configure or reset:**
-- Run `scripts/setup-db.ps1`. It asks for the admin password, creates or updates `pms` with a new random password, creates the DB, rewrites `DATABASE_URL` in `.env`, and runs migrations.
-- Or edit `DATABASE_URL` in `.env` by hand.
-- Restart the app afterwards.
+```
+project.json                 ProjectDoc: name, output {resolution, aspect, fps}, scenes [ids in order], audio [AudioClip]
+audio/<file>                 imported audio (safe unique names)
+scenes/<sceneId>/
+  scene.json                 { version, id, name, duration, seed, parts[] }
+  background.json            { asset, params }
+  camera.json                { position, target, fov, tracks {position?, target?} }
+  lighting.json              { sunAzimuth, sunElevation, sunIntensity, ambient, color }
+  particles.json             { enabled, asset, params }
+  objects.json               { objects: [{ id, name, asset, params, transform {position, rotation(rad), scale},
+                               tracks {position?, rotation?, scale?: Key[]}, locked, visible }] }
+  assets/<assetId>/manifest.json   copy of the asset manifest when first used (copy-on-use record)
+  history/<timestamp>.json   full scene snapshot each time the scene changes on save (last 30)
+  index.html                 loader: opens the scene in render.html?…&view=1 (app must be running)
+```
 
-**To view the database in pgAdmin:** host `localhost`, port `5432`, user `pms`, password from `.env`, database `motion_studio`.
+- **Keyframe:** `{ t (scene-local s), v [x,y,z], ease: linear|easeIn|easeOut|easeInOut|step }`. The ease shapes the segment to the next key.
+- **AudioClip:** `{ id, name, file "audio/…", track voice|music, start, offset (trim-in), duration, sourceDuration, volume 0–2, fadeIn, fadeOut, peaks[≤2000] }`.
+- **In memory:** `ProjectState = { project: ProjectDoc, scenes: Record<id, SceneDoc> }`. Validation: `ProjectStateSchema` (`shared/scene/schema.ts`).
+- **DB tables** (`db/migrations/001_init.sql`): `users`, `workspaces`, `projects(workspace_id, name, data_path, …)`, `schema_migrations`. Seeded with Owner / Main.
 
-### 11.2 Tables and formats
-
-- **PostgreSQL** (`db/migrations/001_init.sql`):
-  - `users(id, name, created_at)`
-  - `workspaces(id, name, owner_id→users, created_at)`
-  - `projects(id, workspace_id→workspaces, name, data_path, created_at, updated_at)`
-  - `schema_migrations(version, applied_at)`
-  - Seeds a default user "Owner" and workspace "Main".
-- **ExportRequest** (`packages/shared`): `{ sceneId, resolution: 720p|1080p|1440p|2160p, aspect: 16:9|9:16|1:1, fps, duration (0.5–600 s), seed, encoder: auto|nvenc|cpu, quality: draft|standard|high }`.
-- **Planned formats** (detail in SPEC): `scene.json` + per-part files + `assets/` copies (SPEC §5, v0.2); asset `manifest.json` metadata (SPEC §7.2, v0.3); usage log (SPEC §12, v0.4); training records (SPEC §13).
+---
 
 ## 12. Commands
 
@@ -345,21 +356,24 @@ Run these from `procedural-motion-studio/`.
 | Run (dev) | `pnpm dev` → UI http://localhost:5173 , API http://localhost:4310 |
 | Launch like an app | desktop shortcut **Motion Studio** (`scripts/start-studio.ps1`) |
 | Typecheck all | `pnpm typecheck` |
-| Unit tests | `pnpm test` |
+| Unit tests (shared, engine, rendering, web) | `pnpm test` |
 | Determinism test (needs `pnpm dev` running) | `pnpm test:determinism` |
 | Set up database (owner, once) | `powershell -ExecutionPolicy Bypass -File scripts\setup-db.ps1` |
-| Apply migrations | `pnpm db:migrate` (also runs automatically when the server starts) |
+| Apply migrations | `pnpm db:migrate` (also automatic on server start) |
 | Backup (data + DB) | `pnpm backup` → `studio-data/backups/<date>_v<version>/` |
-| Regenerate icons | `pnpm icons` |
-| Create desktop shortcut | `powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1` |
-| Production build of UI | `pnpm build` |
+| Regenerate icons / create desktop shortcut | `pnpm icons` / `powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1` |
 
-**Env (`.env`, see `.env.example`):** `DATABASE_URL`, `STUDIO_DATA_DIR` (default `../studio-data`), `SERVER_PORT` (4310), `WEB_URL` (http://localhost:5173), optional `RENDER_BROWSER_PATH`.
+**Env (`.env`):** `DATABASE_URL`, `STUDIO_DATA_DIR` (default `../studio-data`), `SERVER_PORT` (4310), `WEB_URL` (http://localhost:5173), optional `RENDER_BROWSER_PATH`.
 
 **How to extend:**
-- **New scene:** create `packages/engine/src/scenes/<name>.ts` implementing `SceneModule`, register it in `scenes/index.ts`, follow the §10 rules, and add a unit test for its state function.
-- **New export option:** add it to `packages/shared` (schema + constants), then `packages/rendering/src/ffmpeg.ts` (args), then `ExportPanel.tsx` (UI).
-- **New API route:** add a file in `apps/server/src/routes/` and register it in `src/index.ts`. Validate input with a zod schema from `packages/shared`.
+- **New built-in asset:**
+  1. Add its definition (id, category, params with defaults) to `shared/scene/assets.ts`.
+  2. Write its factory in `engine/src/assets/*.ts` (deterministic `update(t)`, `setParams` where cheap).
+  3. Register it in `assets/index.ts`, and add an icon in `AssetsPanel.tsx`.
+- **New project edit:** add a pure function to `project/ops.ts` with a test in `ops.test.ts`. Call it with `store.apply(op, key)`, using a `key` for drag-like edits.
+- **New scene template:** add it to `SCENE_TEMPLATES` in `shared/scene/templates.ts`.
+- **New panel type:** add it to `PANEL_TYPES` (`dock/layoutTree.ts`) and `PANELS` (`dock/panelRegistry.tsx`).
+- **New API route:** add it in `apps/server/src/routes/`, register it in `src/index.ts`, and validate the input with zod.
 - **New DB table:** add a new numbered SQL file in `db/migrations/`. Never edit an applied migration.
 
 ---
@@ -367,12 +381,12 @@ Run these from `procedural-motion-studio/`.
 ## 13. Versioning and backups
 
 - **Git** in `procedural-motion-studio/`. A stable version is a tag `vX.Y` plus a `CHANGELOG.md` entry plus `pnpm backup`.
-- **GitHub (off-site code backup):** private repo `rahulgghule/procedural-motion-studio`, remote `origin`, branch `main`. Push after each version: `git push origin main --tags`. The GitHub CLI (`gh`) is logged in on this PC.
+- **GitHub (off-site code backup):** private repo `rahulgghule/procedural-motion-studio`, remote `origin`, branch `main`. The GitHub CLI (`gh`) is logged in on this PC.
 - **Release steps:**
   1. Tick the checklist and update §2.
   2. Update `CHANGELOG.md`.
   3. Commit.
-  4. `git tag -a vX.Y -m "..."`
+  4. `git tag -a vX.Y -m "…"`
   5. `git push origin main --tags`
   6. `pnpm backup`
 - **Restore code:** `git checkout v0.1`. To run an old version next to the current one: `git worktree add ../pms-v0.1 v0.1`.
@@ -387,45 +401,32 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 
 **MVP = v0.1 → v0.6.** The MVP loop: script + storyboard → shot list (+ cost) → scenes from library + Claude-made assets → Asset Review → manual and prompt editing → timeline with audio → 4K/9:16 export, with token tracking.
 
-### v0.1: Foundation ✅
-- [x] pnpm monorepo: `apps/web`, `apps/server`, `packages/{shared,engine,rendering}`
-- [x] PostgreSQL: database `motion_studio` with app role `pms` (credentials only in `.env`), `001_init.sql` applied, tested (tables plus seeded Owner/Main; re-running the migration is a no-op)
-- [x] Git repository: first commit, tag `v0.1`, pushed to the private GitHub repo
-- [x] `PROJECT.md`, `PRODUCT_OVERVIEW.md`, `CHANGELOG.md`, `CLAUDE.md`, `docs/SPEC.md`
-- [x] `studio-data/` structure + `pnpm backup` (tested)
-- [x] Deterministic runtime `renderAt(t)` with seeded RNG (unit tested)
-- [x] Earth + stars test scene in a viewport with timeline scrubbing and playback
-- [x] Frame-accurate export → FFmpeg NVENC/CPU → MP4 (tested at 1080p, 4K and 9:16 60 fps)
-- [x] Determinism test (passes within ±1 level tolerance)
-- [x] Desktop shortcut, app window (Edge `--app` + PWA manifest), F11 full screen, splash screen
+### v0.1: Foundation ✅ (tag `v0.1`)
+Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, deterministic runtime, Earth test scene, frame-accurate NVENC export (1080p/4K/9:16), determinism test, desktop shortcut + app window + F11 + splash.
 
-**Done when:** you open the app, see the Earth spinning, scrub the timeline, and export an MP4. ✅ (verified 2026-11-26)
+### v0.2: Scene format + manual editor ✅ (waiting for tag)
+- [x] **Blender-style dock layout:** split tree, splitters, panel type dropdown, duplicate, ≤6 panels, collapse, close, six-panel "Studio" default, compact mode with X, named saved layouts
+- [x] **Theme polish:** surfaces, lucide icons, segmented controls, top bar, adaptive timeline ruler
+- [x] **Scene folder format:** `scene.json` + part files (background, camera, lighting, particles, objects), `assets/*/manifest.json` copies, `history/` snapshots, `index.html` loader
+- [x] **Projects:** create, open, rename, autosave (1.5 s) + Ctrl+S, DB `projects` mirror, project menu
+- [x] **Design system completion:** toasts, dialogs (prompt/confirm/info), dropdown menus, right-click menus, dark/light switch (View menu). The panel-type picker stays a native select
+- [x] **Asset preview panel + Inspector** (object, scene, camera, lighting, background, particles, audio, keyframe)
+- [x] **Select objects** (click/raycast); **move/rotate/scale gizmos** (W/E/R); drag-to-change numeric fields
+- [x] **Keyframes with easing** on object and camera tracks; auto-key; manual edits saved in `objects.json`; `locked` flag
+- [x] **Undo/redo** (100 steps, drags coalesced), autosave, scene history restore, unsaved-changes guard
+- [x] **Multi-scene timeline:** add (templates), reorder (drag), trim (drag edge), duplicate, delete, rename; play all
+- [x] **Audio import:** voice and music tracks, waveform, move, trim both edges, volume, fades, drop files; Web Audio preview; **mixed into the export**
+- [x] **Desktop behavior:** menu bar with shortcuts, right-click menus (viewport, scenes, keys, audio), full shortcut set, tooltips (native titles), window title with project name and dirty dot
 
-### v0.2: Scene format + manual editor 🟨
-- [x] **Blender-style dock layout** (SPEC §9.8):
-  - split tree, drag-resize splitters, panel type dropdown, duplicate (split right/down), max 6, collapse/restore, close, independent row/column proportions
-  - **six-panel "Studio" default**, compact mode with X for small panels, **named saved layouts**, presets, reset
-  - 15 unit tests + scripted browser tests
-- [x] **Theme polish:** refined surface levels and borders, lucide icons, segmented controls, pro panel headers, transport (frame counter), adaptive timeline, export, status bar, **redesigned top bar** and dropdown menus
-- [ ] Scene folder format: `index.html`, `scene.json`, per-part files (background, camera, lighting, particles, objects), `assets/` copies, `history/`
-- [ ] Project create/open/save (`studio-data/projects/*`, DB `projects`), Ctrl+S
-- [ ] Design system completion: toasts, dialogs, custom dropdown menus, dark/light switch in Settings (buttons, inputs, segmented, tabs are done)
-- [ ] Asset Preview monitor panel type + real Inspector (object transform) replacing the v0.1 Properties info panel
-- [ ] Select objects; move/rotate/scale gizmos; exact numeric values (drag to change)
-- [ ] Keyframes with easing on object tracks; manual edits saved and locked in `scene.json`
-- [ ] Undo/redo, autosave, scene history restore, unsaved-changes guard
-- [ ] Multi-scene timeline: add, reorder, trim; play all
-- [ ] Audio import: voiceover and music clips (trim, move, volume, fade) and mixing into the export
-- [ ] Desktop behavior (SPEC §9.7): real menu bar, right-click menus, full shortcut set (W/E/R, J/K/L, Ctrl+Z/S/D), tooltips, window title with project name
-
-**Done when:** you build 3 scenes by hand, edit objects with gizmos and keyframes, play them together with music, save, reopen, and export.
+**Done when:** you build 3 scenes by hand, edit objects with gizmos and keyframes, play them together with music, save, reopen, and export. ✅ Verified 2026-11-26 by a scripted run: 3 scenes; sphere keyed at 0 s and 2 s; Earth moved with the gizmo; voice clip imported; undo/redo; autosave; reload; 19 s 1080p export with AAC audio (570 frames).
 
 ### v0.3: Asset library + Asset Review ⬜
-- [ ] Asset metadata schema (SPEC §7.2) in PostgreSQL; asset module = code + `manifest.json` + thumbnail + preview + docs
-- [ ] Library browser: thumbnails, zoom, hover preview, search, filters, folders; drag and drop into scenes (copy-on-use)
+- [ ] Asset metadata schema (SPEC §7.2) in PostgreSQL; asset module = code + `manifest.json` + thumbnail + preview + docs (folders in `studio-data/library/`)
+- [ ] Library browser: rendered thumbnails, zoom, hover preview, search, filters, folders; drag and drop into scenes (copy-on-use into the scene's `assets/`)
 - [ ] Manual import (GLB, SVG, textures, fonts); automatic thumbnail and preview rendering
 - [ ] Asset Review: play, try parameters, edit metadata, rate 1–10, approve/reject with reason, batch actions
 - [ ] Versions and variants; promote an edited scene copy to review; review decisions stored as training data
+- [ ] Assets workspace tab (full-screen library + Review queue)
 
 **Done when:** you import, review, rate and approve assets and use them in scenes. Editing a scene copy never changes the original.
 
@@ -442,7 +443,7 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 ### v0.5: Agents + asset creation ⬜
 - [ ] LangGraph.js workflow base; Master agent (prompt refinement, theme injection, file selection); Claude creative agent; librarian agent
 - [ ] Sandbox test for generated code; automatic thumbnails; similarity check (text + code + visual hash) with side-by-side compare
-- [ ] "Instruct AI" in Asset Review; prompt edits of **single scene parts** (only that file is sent); everything logged to usage and the dataset
+- [ ] "Instruct AI" in Asset Review; prompt edits of **single scene part files** (only that file is sent); AI respects `locked` objects; everything logged to usage and the dataset
 
 **Done when:** "make a purple nebula background" → Claude creates it → it appears in Asset Review next to similar assets → approved → used in a scene via prompt.
 
@@ -450,14 +451,14 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 - [ ] New project wizard; storyboard → shot list; dry run + cost estimate
 - [ ] Contextual asset retrieval and ranking (SPEC §7.6); missing assets auto-created → review
 - [ ] Scenes built one by one onto the timeline; theme template editor
-- [ ] Full export panel (SPEC §10 main options) + render queue
+- [ ] Full export panel (SPEC §10 main options) + render queue (jobs stored in the DB)
 
 **Done when:** the MVP loop works on a real 5–10 scene script.
 
 ### After the MVP
 - **v0.7 Video Review:** per-project review, AI visual review (frames or video), timestamp notes, limited auto-fix.
 - **v0.8 Smarter library:** pgvector semantic search, image-embedding similarity, retrieval learning, collections, dependency map, "update available".
-- **v0.9 Pro export + polish:** ProRes/AV1/alpha/PNG sequence, platform presets, 16:9↔9:16 reframing, health page, caching, crash recovery, project zip.
+- **v0.9 Pro export + polish:** ProRes/AV1/alpha/PNG sequence, platform presets, 16:9↔9:16 reframing, health page, caching, crash recovery, project zip, timeline zoom.
 - **v1.0 Stable:** hardening, tested backup and restore, training dataset export, complete docs.
 - **Future:** v1.1 remote access and login · v1.2 multi-user · v1.3 own LoRA model · v1.4 AI voice and captions · v2.0 product steps.
 
@@ -471,41 +472,38 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 | 2026-11-26 | Master model: Qwen 3 8B (local) ⇄ Gemini Flash, one click; Claude Opus 5.5 via subscription CLI; stop-and-ask, no auto-switch |
 | 2026-11-26 | Theme "Graphite Pro + Cyan" (SPEC §9.6), reference image in `docs/design-reference/` |
 | 2026-11-26 | Render with the **installed Edge/Chrome** via `playwright-core` (no Chromium download) |
-| 2026-11-26 | v0.1 scenes are code modules (`packages/engine/src/scenes`); scene folders start in v0.2 |
 | 2026-11-26 | Determinism tolerance: ±1 level on ≤0.01% of values (GPU shader-swap rounding) |
-| 2026-11-26 | App code and data live in separate folders; `studio-data/` is never in Git |
-| 2026-11-26 | Code is backed up to a private GitHub repo (`rahulgghule/procedural-motion-studio`); data is backed up locally with `pnpm backup` |
-| 2026-11-26 | DB passwords are never written in docs (the repo is on GitHub). Docs name the DB, host, port and user, and point to `.env` |
-| 2026-11-26 | Editor layout = Blender-style split tree, max 6 panels, saved per browser (localStorage). Moves to per-project storage with projects (v0.2) |
+| 2026-11-26 | App code and data live in separate folders; `studio-data/` is never in Git; code is backed up to private GitHub |
+| 2026-11-26 | DB passwords are never written in docs; docs name the DB, host, port and user, and point to `.env` |
+| 2026-11-26 | Editor layout = Blender-style split tree, max 6 panels, saved per browser |
+| 2026-11-26 | **Scenes are data** (`scene.json` + JSON part files) interpreted by `docRuntime`; per-part *code* modules come with library and AI assets (v0.3/v0.5). The v0.1 code scene (`earthDemo`) stays for the determinism test |
+| 2026-11-26 | All edits are pure `immer` ops + an undo reducer; ids are generated outside the reducer (StrictMode-safe) |
+| 2026-11-26 | Autosave on (1.5 s debounce); the server validates every save with zod and keeps 30 history snapshots per scene |
+| 2026-11-26 | Export reads the project from disk (it saves first), so what is exported = what is saved |
 
 ## 16. Known issues
 
-- **GPU rounding:** frames can differ by 1 level on a handful of pixels between browser sessions (driver shader optimization). Invisible, but not byte-identical. A 6-frame warm-up in `render/main.ts` reduces it.
-- **Export transfer:** frames travel as base64 PNG, so 4K is ≈6 fps. A faster raw-pixel path is possible later (v0.9).
-- **Job state:** export jobs are kept in memory (lost when the server restarts). They move to the DB with the render queue (v0.6).
-- **Layout storage:** the current layout and named saved layouts live per browser (localStorage), not in the DB or per project yet (planned with projects). Panel type uses a native dropdown (a custom menu comes with the design-system item).
-- **Compact mode** unmounts a panel's content while it's too small. A Viewport rebuilds its preview when enlarged again (no data is lost).
+- **GPU rounding:** frames can differ by 1 level on a handful of pixels between browser sessions (driver shader optimization). Invisible, but not byte-identical. A warm-up in `render/main.ts` reduces it.
+- **Export speed:** frames travel as base64 PNG (1080p ≈ 16 fps, 4K ≈ 6 fps). A faster raw-pixel path is possible later (v0.9).
+- **Export jobs** are kept in memory (lost when the server restarts). They move to the DB with the render queue (v0.6).
+- **Layouts and the theme** are saved per browser (localStorage), not per project yet.
+- **Gizmo editing** uses the scene's own camera view. There's no free editor camera or orbit navigation yet, and no box/multi-select.
+- **Timeline:** always fit-to-width (no zoom/scroll yet; planned v0.9). Key rows show only the selected object or camera.
+- **Undo history** lives in memory (lost on reload); saved scene history snapshots remain.
+- **Built-in assets only:** library and AI assets come in v0.3/v0.5. Asset cards use icons, not rendered thumbnails.
+- **Compact panel mode** unmounts panel content while too small (a Viewport rebuilds its preview when enlarged).
+- **Audio preview** (Web Audio) and export (FFmpeg) use the same clip settings but can differ slightly in fade curve shape.
 
 ## 17. Session log
 
-- **2026-11-26:** Planning finished (SPEC). Built v0.1:
-  - monorepo, deterministic engine + procedural Earth scene, editor shell (top bar, viewer, timeline, export panel, status bar, splash), export pipeline (Edge headless → FFmpeg NVENC)
-  - DB layer + migration, backup, launcher + desktop shortcut, icons, docs
-  - Tested: typecheck, 8 unit tests, determinism (pass with tolerance), exports at 1080p30 (NVENC), 4K30 (NVENC) and 1080×1920 60 fps (CPU), UI export button, backup
-  - Committed, tagged `v0.1`, and pushed to the private GitHub repo
-  - Database connected: role `pms` + DB `motion_studio` (they already existed from an earlier setup run; the role got a new password, stored in `.env`), migration applied, status bar shows "Database connected". **v0.1 ✅ Done**
-  - **Next:** start v0.2
-- **2026-11-26 (v0.2 start):**
-  - Documented the DB configuration (§11.1)
-  - Built the Blender-style dock layout (split tree, splitters, type dropdown, duplicate, collapse, close, max 6, presets, saved per browser) and moved panels onto a shared `EditorContext`
-  - Polished the theme (tokens, lucide icons, segmented controls, headers, transport, timeline)
-  - Fixed: collapsed panels left empty space (normalized flex weights)
-  - Tested: typecheck, 19 unit tests, and a scripted browser test (presets, 6-panel limit, collapse/expand, close, type change, resize ±px and clamp, save across reload)
-  - **Next v0.2 item:** scene folder format
-- **2026-11-26 (UI corrections):**
-  - Six-panel "Studio" default (layout storage key bumped to v2)
-  - Compact mode with an always-visible X / Remove for small panels
-  - Named saved layouts (Layouts menu: presets, saved, save, reset)
-  - Redesigned top bar (3 groups, underline tabs, no version pill)
-  - Adaptive timeline ruler and track headers; frame counter in the transport (the GPU name moved to the status bar only)
-  - Tested: 23 unit tests, plus scripted browser checks (default 6 panels, tiny → X → remove, save/restore after reload, empty-name error, reset)
+- **2026-11-26 (v0.1):** built the foundation (engine, editor shell, NVENC export, DB, backup, launcher, docs). Tagged `v0.1` and pushed to private GitHub. Database `motion_studio` connected.
+- **2026-11-26 (v0.2 start):** Blender-style dock layout, theme polish, DB configuration docs, six-panel default, compact mode, saved layouts, top bar redesign.
+- **2026-11-26 (v0.2 finish):**
+  - Data-driven scenes (`docRuntime`, 10 built-in assets) and project storage (part files, manifests, history, DB mirror, audio upload)
+  - Project store with undo/autosave; editor actions and shortcuts
+  - Viewport picking + gizmos; Inspector; asset library and preview panels
+  - Multi-scene timeline with keys and audio; export with audio mix
+  - Menu bar, project menu, toasts, dialogs, context menus, light theme
+  - Fixed: gizmo drag reset by re-evaluation (added `draw()`), timeline width measured before load, stale gizmo attachment
+  - Tested: typecheck, 47 unit tests, determinism, scripted end-to-end run (§14 v0.2 "Done when")
+  - **Next:** owner approves commit + tag `v0.2` + backup, then v0.3

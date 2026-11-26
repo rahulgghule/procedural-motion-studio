@@ -89,6 +89,8 @@ Procedural Motion Studio is a **locally hosted, web-based video studio** that tu
 
 ## 5. Folder structure
 
+> **As built in v0.2:** the scene part files are **JSON data** (`background.json`, `camera.json`, `lighting.json`, `particles.json`, `objects.json`), interpreted by the engine's data-scene runtime, not separate `.js` files. Per-part code modules arrive with library and AI-generated assets (v0.3/v0.5). The exact on-disk format is in `PROJECT.md` §11.2.
+
 The **app code** and **your data** live in separate folders. That way code versions (Git) never overwrite your library or projects, and the data can be backed up on its own schedule.
 
 ```

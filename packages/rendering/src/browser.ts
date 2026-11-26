@@ -28,17 +28,14 @@ export async function launchRenderBrowser(): Promise<Browser> {
 
 export interface RenderPageOptions {
   webUrl: string;
-  sceneId: string;
-  width: number;
-  height: number;
-  seed: number;
+  /** render.html query, e.g. "project=my-video&w=1920&h=1080" or "scene=earth-demo&seed=42&w=…&h=…". */
+  query: string;
 }
 
 /** Opens the render target page (apps/web/render.html) and waits until the scene is built. */
 export async function openRenderPage(browser: Browser, o: RenderPageOptions): Promise<{ page: Page; gpu: string }> {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
-  const url = `${o.webUrl}/render.html?scene=${encodeURIComponent(o.sceneId)}&w=${o.width}&h=${o.height}&seed=${o.seed}`;
-  await page.goto(url, { waitUntil: "load" });
+  await page.goto(`${o.webUrl}/render.html?${o.query}`, { waitUntil: "load" });
   await page.waitForFunction("window.__studio && (window.__studio.ready || window.__studio.error)", null, {
     timeout: 60_000,
   });

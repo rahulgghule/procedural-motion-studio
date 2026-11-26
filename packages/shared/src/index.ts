@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+export * from "./scene";
+
 /** Single source of the app version. Keep in sync with PROJECT.md "Current status". */
-export const APP_VERSION = "0.2.0-dev";
+export const APP_VERSION = "0.2.0";
 
 export const ASPECTS = ["16:9", "9:16", "1:1"] as const;
 export type Aspect = (typeof ASPECTS)[number];
@@ -27,16 +29,25 @@ export function frameSize(res: ResolutionKey, aspect: Aspect): { width: number; 
   return { width: short, height: short };
 }
 
-export const ExportRequestSchema = z.object({
-  sceneId: z.string().min(1).max(64),
-  resolution: z.enum(["720p", "1080p", "1440p", "2160p"]),
-  aspect: z.enum(ASPECTS),
-  fps: z.number().int().min(1).max(120),
-  duration: z.number().min(0.5).max(600),
-  seed: z.number().int().min(0).max(2 ** 31 - 1),
-  encoder: z.enum(ENCODERS),
-  quality: z.enum(QUALITY_PRESETS),
-});
+/**
+ * Export request. Either a whole project timeline (`projectId`: all scenes + audio)
+ * or a built-in code scene (`sceneId` + `duration` + `seed`, used by tests).
+ */
+export const ExportRequestSchema = z
+  .object({
+    projectId: z.string().min(1).max(80).regex(/^[a-z0-9-]+$/).optional(),
+    sceneId: z.string().min(1).max(64).optional(),
+    resolution: z.enum(["720p", "1080p", "1440p", "2160p"]),
+    aspect: z.enum(ASPECTS),
+    fps: z.number().int().min(1).max(120),
+    duration: z.number().min(0.5).max(600).optional(),
+    seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
+    encoder: z.enum(ENCODERS),
+    quality: z.enum(QUALITY_PRESETS),
+  })
+  .refine((r) => (r.projectId ? !r.sceneId : !!r.sceneId && r.duration !== undefined), {
+    message: "Give either projectId, or sceneId with duration",
+  });
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
 export type ExportJobStatus = "queued" | "rendering" | "encoding" | "done" | "error";

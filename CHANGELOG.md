@@ -2,34 +2,61 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
-## v0.2.0: Scene format + manual editor (in progress)
+## v0.2.0: Scene format + manual editor (2026-11-26, waiting for tag)
 
-**Added so far**
+**Added: workspace and look**
 - Blender-style dock layout:
-  - resizable areas; a type dropdown per area (Viewport, Timeline, Export, Asset library, Properties, AI chat)
-  - duplicate by splitting right/down (for example, two timelines); max 6 areas
+  - resizable areas; a type dropdown per area; duplicate by splitting; max 6 areas
   - collapse/restore, close, independent row/column proportions
-  - Layout presets (Default, Editing, Two timelines, Six panels); the layout is remembered per browser
-- Shared editor state (`EditorContext`) so every panel instance stays in sync.
-- Properties panel (scene, output, system info) and placeholder Asset library / AI chat panels.
-- Theme polish: refined surface levels and borders, lucide icon set, segmented controls, redesigned panel headers, transport bar (play button, timecode), timeline track headers, export panel groups, and status bar.
-- Docs: database configuration section in `PROJECT.md` (§11.1); SPEC §9.8 (flexible workspace).
+  - six-panel "Studio" default, compact mode with an always-visible X
+  - named saved layouts; presets and reset in a Layouts menu
+- Theme polish: surface levels, lucide icons, segmented controls, redesigned top bar and panel headers, adaptive timeline ruler, frame counter.
+- **Menu bar** (File, Edit, View, Scene, Timeline, Help) with shortcuts; **project menu** (switch, new, rename); undo/redo buttons.
+- **Design system:** toasts, dialogs (prompt/confirm/info), dropdown menus, right-click menus, **dark/light theme** switch.
 
-- UI corrections:
-  - six-panel "Studio" layout is the default
-  - compact mode for small panels (icon + always-visible X, "Too small · Remove")
-  - named saved layouts in a new Layouts menu (presets, save, restore, delete, reset)
-  - redesigned top bar (identity · underline workspace tabs · tools │ Export)
-  - adaptive timeline ruler and icon-only track headers in narrow panels
-  - frame counter in the viewport transport
+**Added: projects and scenes**
+- **Projects** on disk: `studio-data/projects/<id>/project.json` + `scenes/<id>/` with `scene.json` and part files (background, camera, lighting, particles, objects), `assets/*/manifest.json` copies (copy-on-use), `history/` snapshots (last 30), and an `index.html` loader. Mirrored in the DB `projects` table.
+- **Autosave** (1.5 s) + Ctrl+S, unsaved-changes guard, window title with a dirty dot; **undo/redo** (100 steps, drags count as one step).
+- **Data-driven scene runtime** (`docRuntime`) with 10 built-in assets:
+  - objects: Earth, rocky planet, sphere, box, torus, orbit ring
+  - backgrounds: star field, nebula, solid color
+  - particles: space dust
+- Scene templates: Earth in space, Planet and orbit, Empty scene.
+
+**Added: editing**
+- **Viewport:** click to select, **move/rotate/scale gizmos** (W/E/R), drag assets in, right-click menu.
+- **Inspector:**
+  - object transform with ◆ keyframe buttons and auto-key
+  - asset parameters, visible/lock options
+  - scene settings, object list, background, lighting, camera (keyable), particles, history restore
+  - audio clip and keyframe editors
+  - drag-to-change number fields
+- **Asset library** (built-ins: search, categories, add, drag) and a new **Asset preview** panel.
+- **Multi-scene timeline:**
+  - scene clips: add, reorder by drag, trim length, duplicate, rename, delete; play all
+  - keyframe rows (drag to retime, right-click for easing or delete)
+- **Audio:**
+  - Voice and Music tracks; import by menu or file drop; waveform
+  - move, trim both edges, volume, fades
+  - Web Audio preview
+  - **mixed into the export** (AAC)
+
+**Changed**
+- Export now renders the whole project timeline (all scenes + audio) and saves the project first. The output format is stored in the project.
+- The Properties panel became the Inspector.
 
 **Fixed**
 - A collapsed panel no longer leaves empty space next to its neighbors.
-- Timeline ruler labels no longer overlap in narrow panels; the playhead is visible at 0 s.
+- Narrow timeline labels no longer overlap; the playhead is visible at 0 s.
+- Gizmo drags were reset by re-evaluation (new `draw()`); the timeline width was measured before the project loaded; stale gizmo attachment after a scene switch.
 
 **Tested**
-- Typecheck; 23 unit tests (8 engine + 15 layout and saved layouts).
-- Scripted browser test: presets, 6-panel limit, collapse/expand, close, type change, resize, saved across reload.
+- Typecheck (5 packages); 47 unit tests (shared 9, engine 8, rendering 2, web 28); determinism test.
+- Scripted end-to-end run:
+  - new project; 3 scenes; sphere keyed at 0 s and 2 s (auto-key); Earth moved with the gizmo (one undo restores it)
+  - voice clip imported; undo/redo; autosave; reload restores everything
+  - scene reorder and trim, audio move and trim, key retime and easing, context menus, shortcuts dialog, light theme
+  - 19 s 1080p export = 570 frames + AAC stereo
 
 ## v0.1.0: Foundation (2026-11-26, tag `v0.1`)
 

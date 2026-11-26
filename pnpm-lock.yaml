@@ -51,6 +51,9 @@ importers:
       '@pms/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      immer:
+        specifier: ^10.1.1
+        version: 10.2.0
       lucide-react:
         specifier: 0.460.0
         version: 0.460.0(react@18.3.1)
@@ -88,6 +91,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@pms/shared':
+        specifier: workspace:*
+        version: link:../shared
       three:
         specifier: ^0.170.0
         version: 0.170.0
@@ -111,12 +117,19 @@ importers:
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
 
   packages/shared:
     dependencies:
       zod:
         specifier: ^3.23.8
         version: 3.25.76
+    devDependencies:
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
 
 packages:
 
@@ -901,6 +914,9 @@ packages:
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
+
+  immer@10.2.0:
+    resolution: {integrity: sha512-d/+XTN3zfODyjr89gM3mPq1WNX2B8pYsu7eORitdwyA2sBubnTl3laYlBk4sXY5FUa5qTZGBDPJICVbvqzjlbw==}
 
   ipaddr.js@2.5.0:
     resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
@@ -1942,6 +1958,8 @@ snapshots:
     optional: true
 
   gensync@1.0.0-beta.2: {}
+
+  immer@10.2.0: {}
 
   ipaddr.js@2.5.0: {}
 

@@ -1,6 +1,6 @@
 {
   "name": "@pms/engine",
-  "version": "0.2.0-dev",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@pms/shared": "workspace:*",
     "three": "^0.170.0"
   },
   "devDependencies": {

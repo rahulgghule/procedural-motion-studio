@@ -32,13 +32,17 @@ export interface FfmpegPipe {
   kill(): void;
 }
 
-/** Starts FFmpeg reading PNG frames from stdin. */
-export function startFfmpeg(fps: number, encArgs: string[], outputPath: string): FfmpegPipe {
+/** Starts FFmpeg reading PNG frames from stdin, optionally mixing audio inputs (see audioMix.ts). */
+export function startFfmpeg(fps: number, encArgs: string[], outputPath: string, audio?: { inputs: string[]; filter: string } | null): FfmpegPipe {
   const args = [
     "-hide_banner", "-loglevel", "error", "-y",
     "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
+    ...(audio ? audio.inputs.flatMap((p) => ["-i", p]) : []),
+    ...(audio ? ["-filter_complex", audio.filter, "-map", "0:v", "-map", "[aout]"] : []),
     ...encArgs,
-    "-pix_fmt", "yuv420p", "-r", String(fps), "-movflags", "+faststart",
+    "-pix_fmt", "yuv420p", "-r", String(fps),
+    ...(audio ? ["-c:a", "aac", "-b:a", "192k"] : []),
+    "-movflags", "+faststart",
     outputPath,
   ];
   const proc = spawn("ffmpeg", args, { stdio: ["pipe", "ignore", "pipe"] });

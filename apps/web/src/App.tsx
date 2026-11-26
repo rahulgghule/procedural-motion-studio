@@ -8,14 +8,18 @@ import { EditorProvider, useEditor } from "./editor/EditorContext";
 import { Splash } from "./layout/Splash";
 import { StatusBar } from "./layout/StatusBar";
 import { TopBar, WORKSPACES, type WorkspaceId } from "./layout/TopBar";
+import { ProjectProvider, useProject } from "./project/ProjectContext";
+import { ContextMenuProvider } from "./ui/ContextMenu";
+import { DialogProvider } from "./ui/Dialog";
+import { ToastProvider } from "./ui/Toast";
+import { useTheme } from "./ui/theme";
 import { ComingSoon } from "./workspaces/ComingSoon";
-
-const SCENE_ID = "earth-demo";
 
 export function App() {
   const [health, setHealth] = useState<HealthStatus>();
   const [healthError, setHealthError] = useState<string>();
   const [splash, setSplash] = useState(true);
+  useTheme(); // applies the saved dark/light theme
 
   // Splash: wait for the server health check (min 900 ms so it doesn't flash).
   useEffect(() => {
@@ -39,7 +43,7 @@ export function App() {
     return () => { cancelled = true; };
   }, []);
 
-  // No browser right-click menu (custom context menus arrive in v0.2).
+  // No browser right-click menu anywhere (the app has its own).
   useEffect(() => {
     const noMenu = (e: MouseEvent) => {
       const tag = (e.target as HTMLElement).tagName;
@@ -50,30 +54,39 @@ export function App() {
   }, []);
 
   return (
-    <>
-      <Splash health={health} visible={splash} error={healthError} />
-      <EditorProvider sceneId={SCENE_ID} health={health}>
-        <Shell health={health} />
-      </EditorProvider>
-    </>
+    <ToastProvider>
+      <DialogProvider>
+        <ContextMenuProvider>
+          <Splash health={health} visible={splash} error={healthError} />
+          <ProjectProvider>
+            <EditorProvider health={health}>
+              <Shell health={health} />
+            </EditorProvider>
+          </ProjectProvider>
+        </ContextMenuProvider>
+      </DialogProvider>
+    </ToastProvider>
   );
 }
 
 function Shell({ health }: { health?: HealthStatus }) {
   const ed = useEditor();
+  const store = useProject();
   const layout = useLayout();
   const [workspace, setWorkspace] = useState<WorkspaceId>("edit");
   const job = ed.exp.job;
   const pct = job ? Math.round((job.frame / job.totalFrames) * 100) : 0;
   const jobText = ed.exp.busy ? `Exporting… ${pct}%` : job?.status === "done" ? "Export finished" : job?.status === "error" ? "Export failed" : "Ready";
+  const saveText = store.saving ? "Saving…" : store.dirty ? "Unsaved changes" : store.state ? "All changes saved" : "";
   const ws = WORKSPACES.find((w) => w.id === workspace);
 
   return (
     <div className="app">
       <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout}
-        onExport={() => { setWorkspace("edit"); ed.startExport(); }} exportBusy={ed.exp.busy} exportPct={pct} />
+        onExport={() => { setWorkspace("edit"); void ed.actions.exportVideo(); }} exportBusy={ed.exp.busy} exportPct={pct} />
       {workspace === "edit" ? <DockArea api={layout} /> : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
-      <StatusBar health={health} jobText={jobText} panels={workspace === "edit" ? countPanels(layout.layout) : undefined} />
+      <StatusBar health={health} jobText={jobText} saveText={saveText} dirty={store.dirty}
+        panels={workspace === "edit" ? countPanels(layout.layout) : undefined} />
     </div>
   );
 }

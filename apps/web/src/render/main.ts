@@ -1,14 +1,18 @@
 /**
  * Headless render target. The export pipeline (packages/rendering) opens
- * /render.html?scene=…&w=…&h=…&seed=… and calls window.__studio.renderFrame(t)
- * for every frame. Uses the exact same engine + scene code as the preview.
+ *   /render.html?project=<id>&w=…&h=…            whole project timeline (all scenes)
+ *   /render.html?scene=<builtin>&seed=…&w=…&h=…  built-in code scene (tests)
+ * and calls window.__studio.renderFrame(t) for every frame. Same engine as the
+ * editor preview. With &view=1 (scene folder index.html) it plays live instead.
  */
-import { createRuntime, getScene } from "@pms/engine";
+import { createDocRuntime, createRuntime, getScene } from "@pms/engine";
+import { locate, sceneLayout, totalDuration, type ProjectState } from "@pms/shared";
 
 interface StudioHandle {
   ready: boolean;
   error?: string;
   gpu?: string;
+  duration?: number;
   renderFrame?: (t: number) => string;
 }
 declare global {
@@ -17,30 +21,63 @@ declare global {
   }
 }
 
-try {
+async function main() {
   const q = new URLSearchParams(location.search);
   const width = Number(q.get("w") ?? 1920);
   const height = Number(q.get("h") ?? 1080);
-  const seed = Number(q.get("seed") ?? 42);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   document.body.appendChild(canvas);
+
+  const projectId = q.get("project");
+  if (projectId) {
+    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
+    if (!res.ok) throw new Error(`Project ${projectId} not found`);
+    const state = (await res.json()) as ProjectState;
+    const only = q.get("scene");
+    if (only) state.project.scenes = state.project.scenes.filter((s) => s === only);
+    const layout = sceneLayout(state);
+    if (!layout.length) throw new Error("Project has no scenes");
+    let current = layout[0]!.id;
+    const rt = createDocRuntime({ canvas, width, height, quality: "final", preserveDrawingBuffer: true }, state.scenes[current]!);
+    const draw = (t: number) => {
+      const loc = locate(layout, t)!;
+      if (loc.slot.id !== current) {
+        current = loc.slot.id;
+        rt.setDoc(state.scenes[current]!);
+      }
+      rt.renderAt(loc.local);
+    };
+    for (let i = 0; i < 4; i++) rt.renderAt(i * 0.25); // warm up shaders
+    const total = totalDuration(layout);
+    if (q.get("view") === "1") {
+      canvas.style.width = "100vw";
+      canvas.style.height = "auto";
+      const t0 = performance.now();
+      const loop = () => { draw(((performance.now() - t0) / 1000) % total); requestAnimationFrame(loop); };
+      loop();
+    }
+    window.__studio = {
+      ready: true, gpu: rt.gpuInfo(), duration: total,
+      renderFrame(t) { draw(t); return canvas.toDataURL("image/png"); },
+    };
+    return;
+  }
+
   const rt = createRuntime(getScene(q.get("scene") ?? "earth-demo"), {
-    canvas, width, height, seed, quality: "final", preserveDrawingBuffer: true,
+    canvas, width, height, seed: Number(q.get("seed") ?? 42), quality: "final", preserveDrawingBuffer: true,
   });
   // Warm-up: compile shaders and let the GPU driver swap in its optimized
   // shader versions before the first captured frame.
   for (let i = 0; i < 6; i++) rt.renderAt(i * 0.5);
   canvas.toDataURL("image/png");
   window.__studio = {
-    ready: true,
-    gpu: rt.gpuInfo(),
-    renderFrame(t: number) {
-      rt.renderAt(t);
-      return canvas.toDataURL("image/png");
-    },
+    ready: true, gpu: rt.gpuInfo(),
+    renderFrame(t) { rt.renderAt(t); return canvas.toDataURL("image/png"); },
   };
-} catch (e) {
-  window.__studio = { ready: false, error: String(e) };
 }
+
+main().catch((e) => {
+  window.__studio = { ready: false, error: String(e) };
+});

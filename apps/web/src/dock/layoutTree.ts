@@ -7,7 +7,7 @@
  * its own proportions (e.g. row 1 = 40/35/25, row 2 = 50/25/25).
  */
 
-export const PANEL_TYPES = ["viewport", "timeline", "export", "assets", "properties", "ai"] as const;
+export const PANEL_TYPES = ["viewport", "timeline", "export", "assets", "preview", "properties", "ai"] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 export type SplitDir = "row" | "column";
 

@@ -1,7 +1,10 @@
-import { ChevronDown, Maximize, Sparkles, Upload } from "lucide-react";
+import { Maximize, Redo2, Sparkles, Undo2, Upload } from "lucide-react";
 import type { LayoutApi } from "../dock/useLayout";
+import { useProject } from "../project/ProjectContext";
 import { Logo } from "../ui/Icon";
 import { LayoutMenu } from "./LayoutMenu";
+import { MenuBar } from "./MenuBar";
+import { ProjectMenu } from "./ProjectMenu";
 
 export type WorkspaceId = "plan" | "edit" | "assets" | "review" | "render";
 export const WORKSPACES: { id: WorkspaceId; label: string; arrives?: string }[] = [
@@ -18,9 +21,8 @@ export function toggleFullscreen() {
 }
 
 /**
- * Top bar: three groups. Left = identity (logo, app, project). Centre = workspace
- * tabs (underline). Right = tools (layouts, AI status, full screen) | primary action (Export).
- * The version lives in the status bar only.
+ * Top bar. Left = logo, menu bar, project. Centre = workspace tabs.
+ * Right = undo/redo, layouts, AI status, full screen | Export.
  */
 export function TopBar(props: {
   workspace: WorkspaceId;
@@ -30,15 +32,14 @@ export function TopBar(props: {
   exportBusy: boolean;
   exportPct: number;
 }) {
+  const store = useProject();
   return (
     <header className="topbar">
       <div className="tb-left">
-        <Logo size={20} />
-        <span className="tb-app">Motion Studio</span>
+        <span title="Motion Studio"><Logo size={20} /></span>
+        <MenuBar layout={props.layout} />
         <span className="tb-divider" />
-        <button className="tb-project" title="Projects arrive in v0.2">
-          Untitled project <ChevronDown size={13} />
-        </button>
+        <ProjectMenu />
       </div>
 
       <nav className="tb-tabs" aria-label="Workspaces">
@@ -51,17 +52,17 @@ export function TopBar(props: {
       </nav>
 
       <div className="tb-right">
-        {props.workspace === "edit" && <LayoutMenu api={props.layout} />}
+        <button className="tb-icon" title="Undo (Ctrl+Z)" disabled={!store.canUndo} onClick={store.undo}><Undo2 size={16} strokeWidth={1.75} /></button>
+        <button className="tb-icon" title="Redo (Ctrl+Y)" disabled={!store.canRedo} onClick={store.redo}><Redo2 size={16} strokeWidth={1.75} /></button>
         <span className="tb-divider" />
+        {props.workspace === "edit" && <LayoutMenu api={props.layout} />}
         <button className="tb-icon" title="AI models: not connected (arrives in v0.4)">
           <Sparkles size={16} strokeWidth={1.75} />
           <span className="tb-status-dot off" />
         </button>
-        <button className="tb-icon" title="Full screen (F11)" onClick={toggleFullscreen}>
-          <Maximize size={16} strokeWidth={1.75} />
-        </button>
+        <button className="tb-icon" title="Full screen (F11)" onClick={toggleFullscreen}><Maximize size={16} strokeWidth={1.75} /></button>
         <span className="tb-divider" />
-        <button className="btn primary tb-export" onClick={props.onExport} disabled={props.exportBusy}>
+        <button className="btn primary tb-export" onClick={props.onExport} disabled={props.exportBusy} title="Export video (Ctrl+E)">
           <Upload size={14} strokeWidth={2} />
           {props.exportBusy ? `Exporting ${props.exportPct}%` : "Export"}
         </button>

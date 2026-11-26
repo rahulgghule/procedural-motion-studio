@@ -1,13 +1,16 @@
 import { Cpu, Database, Film, Server } from "lucide-react";
 import type { HealthStatus } from "@pms/shared";
 
-export function StatusBar({ health, jobText, panels }: { health?: HealthStatus; jobText: string; panels?: number }) {
+export function StatusBar({ health, jobText, panels, saveText, dirty }: {
+  health?: HealthStatus; jobText: string; panels?: number; saveText?: string; dirty?: boolean;
+}) {
   if (!health) return <footer className="statusbar">Connecting to server…</footer>;
   const db = health.database.status;
   const dbClass = db === "connected" ? "ok" : db === "error" ? "err" : "warn";
   return (
     <footer className="statusbar">
       <span className="status-item">{jobText}</span>
+      {saveText && <span className="status-item"><span className={`dot ${dirty ? "warn" : "ok"}`} />{saveText}</span>}
       {panels !== undefined && <span className="status-item muted">{panels} / 6 panels</span>}
       <span className="spacer" />
       <span className="status-item"><Server size={12} /><span className="dot ok" />Server</span>

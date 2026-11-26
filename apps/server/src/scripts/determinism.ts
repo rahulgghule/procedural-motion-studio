@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { launchRenderBrowser, openRenderPage, renderFrame } from "@pms/rendering";
 import { config } from "../config";
 
-const opts = { webUrl: config.webUrl, sceneId: "earth-demo", width: 1280, height: 720, seed: 42 };
+const opts = { webUrl: config.webUrl, query: "scene=earth-demo&seed=42&w=1280&h=720" };
 const times = [0, 1.5, 3.25, 7.9];
 
 function decode(png: Buffer): Buffer {

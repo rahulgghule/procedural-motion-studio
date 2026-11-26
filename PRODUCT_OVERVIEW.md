@@ -75,8 +75,8 @@ Script + storyboard  →  shot list + cost estimate  →  scenes built from the 
 | Stage | Status |
 |---|---|
 | **v0.1 Foundation:** engine, live preview, 4K/Shorts export, pro interface shell | Built (Nov 2026) |
-| **v0.2** Scene editing (manual), timeline with audio, projects | Next |
-| **v0.3** Asset library + Asset Review | Planned |
+| **v0.2** Projects, multi-scene timeline, hands-on editing (select, move, rotate, scale, keyframes), voice and music tracks, export with audio, flexible pro workspace | Built (Nov 2026) |
+| **v0.3** Asset library + Asset Review | Next |
 | **v0.4** AI model setup + usage and cost tracking | Planned |
 | **v0.5** AI asset creation + duplicate check | Planned |
 | **v0.6** Full script-to-video pipeline + themes (**first complete product, MVP**) | Planned |

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { frameSize, type ExportRequest } from "@pms/shared";
+import { buildAudioMix, type AudioInput } from "./audioMix";
 import { launchRenderBrowser, openRenderPage, renderFrame } from "./browser";
 import { encoderArgs, ffmpegInfo, startFfmpeg } from "./ffmpeg";
 
@@ -15,39 +16,45 @@ export interface ExportResult {
   encoderUsed: string;
   gpuRenderer: string;
   frames: number;
+  hasAudio: boolean;
+}
+
+/** What to render: render.html query (scene or project), total length, and audio clips. */
+export interface ExportTarget {
+  query: string;
+  duration: number;
+  audio?: AudioInput[];
 }
 
 /**
- * Frame-accurate export: for every frame i, the scene is evaluated at exactly
- * t = i / fps in a headless browser, captured as PNG and piped into FFmpeg.
- * Nothing depends on real time, so a slow PC gives the same video as a fast one.
+ * Frame-accurate export: for every frame i, the timeline is evaluated at exactly
+ * t = i / fps in a headless browser, captured as PNG and piped into FFmpeg
+ * together with the mixed audio. Nothing depends on real time.
  */
 export async function exportVideo(
   req: ExportRequest,
-  opts: { webUrl: string; outputPath: string; onProgress?: (p: ExportProgress) => void; signal?: AbortSignal },
+  opts: { webUrl: string; outputPath: string; target: ExportTarget; onProgress?: (p: ExportProgress) => void; signal?: AbortSignal },
 ): Promise<ExportResult> {
   const { width, height } = frameSize(req.resolution, req.aspect);
-  const totalFrames = Math.max(1, Math.round(req.duration * req.fps));
+  const totalFrames = Math.max(1, Math.round(opts.target.duration * req.fps));
   const ff = ffmpegInfo();
   if (!ff.found) throw new Error("FFmpeg not found on PATH.");
   const enc = encoderArgs(req.encoder, req.quality, ff.nvenc.includes("h264_nvenc"));
+  const audio = buildAudioMix(opts.target.audio ?? [], totalFrames / req.fps);
 
   mkdirSync(dirname(opts.outputPath), { recursive: true });
   const browser = await launchRenderBrowser();
-  const pipe = startFfmpeg(req.fps, enc.args, opts.outputPath);
+  const pipe = startFfmpeg(req.fps, enc.args, opts.outputPath, audio);
   try {
-    const { page, gpu } = await openRenderPage(browser, {
-      webUrl: opts.webUrl, sceneId: req.sceneId, width, height, seed: req.seed,
-    });
+    const { page, gpu } = await openRenderPage(browser, { webUrl: opts.webUrl, query: `${opts.target.query}&w=${width}&h=${height}` });
     for (let i = 0; i < totalFrames; i++) {
       if (opts.signal?.aborted) throw new Error("Export cancelled");
-      const png = await renderFrame(page, i / req.fps);
-      await pipe.write(png);
+      await pipe.write(await renderFrame(page, i / req.fps));
       opts.onProgress?.({ frame: i + 1, totalFrames, phase: "rendering" });
     }
     opts.onProgress?.({ frame: totalFrames, totalFrames, phase: "encoding" });
     await pipe.finish();
-    return { outputPath: opts.outputPath, encoderUsed: enc.name, gpuRenderer: gpu, frames: totalFrames };
+    return { outputPath: opts.outputPath, encoderUsed: enc.name, gpuRenderer: gpu, frames: totalFrames, hasAudio: !!audio };
   } catch (e) {
     pipe.kill();
     throw e;

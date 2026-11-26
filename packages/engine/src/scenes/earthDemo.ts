@@ -30,7 +30,7 @@ export function earthDemoState(t: number) {
   };
 }
 
-const EARTH_VERT = /* glsl */ `
+export const EARTH_VERT = /* glsl */ `
 varying vec3 vObjPos;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
@@ -43,8 +43,9 @@ void main() {
 }
 `;
 
-const EARTH_FRAG = /* glsl */ `
+export const EARTH_FRAG = /* glsl */ `
 uniform vec3 uSunDir;
+uniform float uCity;
 uniform vec3 uSeedOffset;
 varying vec3 vObjPos;
 varying vec3 vWorldNormal;
@@ -83,7 +84,7 @@ void main() {
   float cityMask = smoothstep(0.55, 0.78, snoise(p * 42.0 + uSeedOffset));
   float cityRegion = smoothstep(0.0, 0.35, fbm(p * 3.0 + uSeedOffset.yzx) + 0.15);
   float city = cityMask * cityRegion * isLand * (1.0 - ice);
-  lit += vec3(1.0, 0.70, 0.32) * city * (1.0 - day) * 0.85;
+  lit += vec3(1.0, 0.70, 0.32) * city * (1.0 - day) * 0.85 * uCity;
 
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
   lit += vec3(0.25, 0.52, 1.0) * rim * (0.15 + 0.6 * day);
@@ -92,7 +93,7 @@ void main() {
 }
 `;
 
-const CLOUD_FRAG = /* glsl */ `
+export const CLOUD_FRAG = /* glsl */ `
 uniform vec3 uSunDir;
 uniform vec3 uSeedOffset;
 varying vec3 vObjPos;
@@ -111,7 +112,7 @@ void main() {
 }
 `;
 
-const ATMO_VERT = /* glsl */ `
+export const ATMO_VERT = /* glsl */ `
 varying vec3 vViewNormal;
 varying vec3 vViewPos;
 varying vec3 vWorldNormal;
@@ -125,7 +126,7 @@ void main() {
 `;
 
 /** Back faces of a slightly larger sphere: 0 at the outer edge, brightest at Earth's limb. */
-const ATMO_FRAG = /* glsl */ `
+export const ATMO_FRAG = /* glsl */ `
 uniform vec3 uSunDir;
 varying vec3 vViewNormal;
 varying vec3 vViewPos;
@@ -139,7 +140,7 @@ void main() {
 }
 `;
 
-const STAR_VERT = /* glsl */ `
+export const STAR_VERT = /* glsl */ `
 attribute float aSize;
 attribute float aPhase;
 attribute float aBright;
@@ -155,7 +156,7 @@ void main() {
 }
 `;
 
-const STAR_FRAG = /* glsl */ `
+export const STAR_FRAG = /* glsl */ `
 varying vec3 vColor;
 void main() {
   float d = length(gl_PointCoord - 0.5);
@@ -186,7 +187,7 @@ export const earthDemo: SceneModule = {
     const earthMat = new THREE.ShaderMaterial({
       vertexShader: EARTH_VERT,
       fragmentShader: EARTH_FRAG,
-      uniforms: { uSunDir: { value: sunDir }, uSeedOffset: { value: seedOffset } },
+      uniforms: { uSunDir: { value: sunDir }, uSeedOffset: { value: seedOffset }, uCity: { value: 1 } },
     });
     spin.add(new THREE.Mesh(earthGeo, earthMat));
 
