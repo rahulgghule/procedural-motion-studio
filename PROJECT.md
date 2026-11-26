@@ -57,7 +57,7 @@
 | | |
 |---|---|
 | **Current version** | **v0.1.0** (Foundation), built and tested |
-| **v0.1 state** | 🟨 Feature-complete, tagged `v0.1`, pushed to GitHub. One open item: the owner runs `scripts/setup-db.ps1` to connect and verify the database |
+| **v0.1 state** | ✅ **Done**: all items built and tested; database `motion_studio` connected (2026-11-26); tagged `v0.1`, pushed to GitHub |
 | **Next version** | **v0.2**: Scene format + manual editor (§14) |
 | **Last stable tag** | `v0.1` (2026-11-26) |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
@@ -336,9 +336,9 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 
 **MVP = v0.1 → v0.6.** The MVP loop: script + storyboard → shot list (+ cost) → scenes from library + Claude-made assets → Asset Review → manual and prompt editing → timeline with audio → 4K/9:16 export, with token tracking.
 
-### v0.1: Foundation 🟨
+### v0.1: Foundation ✅
 - [x] pnpm monorepo: `apps/web`, `apps/server`, `packages/{shared,engine,rendering}`
-- [~] PostgreSQL connection + first migration: code done, waiting on the owner to run `scripts/setup-db.ps1`; not yet verified against the real DB
+- [x] PostgreSQL: database `motion_studio` with app role `pms` (credentials only in `.env`), `001_init.sql` applied, tested (tables plus seeded Owner/Main; re-running the migration is a no-op)
 - [x] Git repository: first commit, tag `v0.1`, pushed to the private GitHub repo
 - [x] `PROJECT.md`, `PRODUCT_OVERVIEW.md`, `CHANGELOG.md`, `CLAUDE.md`, `docs/SPEC.md`
 - [x] `studio-data/` structure + `pnpm backup` (tested)
@@ -425,7 +425,6 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
 - **GPU rounding:** frames can differ by 1 level on a handful of pixels between browser sessions (driver shader optimization). Invisible, but not byte-identical. A 6-frame warm-up in `render/main.ts` reduces it.
 - **Export transfer:** frames travel as base64 PNG, so 4K is ≈6 fps. A faster raw-pixel path is possible later (v0.9).
 - **Job state:** export jobs are kept in memory (lost when the server restarts). They move to the DB with the render queue (v0.6).
-- **Database:** the migration code is not yet run against the owner's PostgreSQL (needs `setup-db.ps1`).
 
 ## 17. Session log
 
@@ -434,4 +433,5 @@ Legend: ✅ done · 🟨 in progress · ⬜ not started · `[~]` code ready, wai
   - DB layer + migration, backup, launcher + desktop shortcut, icons, docs
   - Tested: typecheck, 8 unit tests, determinism (pass with tolerance), exports at 1080p30 (NVENC), 4K30 (NVENC) and 1080×1920 60 fps (CPU), UI export button, backup
   - Committed, tagged `v0.1`, and pushed to the private GitHub repo
-  - **Next:** owner runs `setup-db.ps1` (verify the DB), then start v0.2
+  - Database connected: role `pms` + DB `motion_studio` (they already existed from an earlier setup run; the role got a new password, stored in `.env`), migration applied, status bar shows "Database connected". **v0.1 ✅ Done**
+  - **Next:** start v0.2

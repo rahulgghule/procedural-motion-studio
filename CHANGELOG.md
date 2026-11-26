@@ -27,5 +27,4 @@ Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest 
 - Exports: 1080p30 (NVENC, 3 s in 5.7 s), 4K30 (NVENC), 1080×1920 60 fps (CPU).
 - UI export, backup.
 
-**Pending**
-- Database not yet connected: the owner runs `setup-db.ps1`.
+- Database `motion_studio` connected; `001_init.sql` applied and verified (added after the tag, same version).
