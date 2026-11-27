@@ -9,3 +9,6 @@ export * from "./normalize";
 export * from "./codegen";
 export * from "./codeAssets";
 export * from "./similarity";
+export * from "./retrieval";
+export * from "./theme";
+export * from "./plan";

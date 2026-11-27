@@ -29,6 +29,11 @@ function create(ctx, params) {
 }
 
 Rules:
+- ONE ELEMENT ONLY. An asset is one building block, never a whole scene:
+  * category "object": a single thing (a planet, a crystal, a logo, a chart) about 1-2 units across. No background, no sky, no setClearColor, no particle field around it.
+  * category "background": only the sky behind everything (gradient, stars, nebula, clouds) on a far sphere (radius ~500). No planets or objects in it.
+  * category "particles": only a THREE.Points effect (dust, sparks, snow). No background, no objects.
+  If a request needs several things (e.g. "Earth in a nebula with dust"), make ONLY the main element asked for; the others are separate assets.
 - Deterministic: every frame is a pure function of t and params. No Math.random, Date, performance, timers or animation loops.
 - No network, no DOM (except helpers.canvas), no window/document/globalThis, no eval/Function/import.
 - Units: 3D objects are about 1-2 units across, centred on the origin. 2D screen layers use pixels of a 1920x1080 frame, origin at the centre.

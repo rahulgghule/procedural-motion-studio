@@ -3,7 +3,8 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { ASSET_SDK, type AgentJob, type AiStop, type AiTaskId, type CodeAssetDraft, type LibraryAsset } from "@pms/shared";
 import type { SandboxResult } from "@pms/rendering";
 import { checkDraft, PipelineError, sandbox, storeTested } from "./assetPipeline";
-import { resolveModelId, runTask } from "./router";
+import { resolveModelId } from "./router";
+import { Cancelled, checkCancel, loggedTask, logJob, registerJob } from "./jobs";
 import { getCodeAsset, getAsset } from "../library/store";
 import { getModel, getSettings } from "./store";
 
@@ -24,18 +25,36 @@ export interface CreateAssetInput {
 }
 
 const MAX_ATTEMPTS = 3;
-const jobs = new Map<string, AgentJob>();
-export const getJob = (id: string) => jobs.get(id);
+export { getJob, registerJob } from "./jobs";
 
 class Stopped extends Error { constructor(public stop: AiStop, public role: "master" | "creative") { super(stop.message); } }
 
-/** Pull a JSON object out of a model reply (handles ```json fences and chatter around it). */
+/** Every top-level JSON object in a model reply (handles ```json fences, chatter, and several objects in a row). */
+export function extractAllJson(text: string): unknown[] {
+  const fenced = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1]!);
+  const body = fenced.length ? fenced.join("\n") : text;
+  const out: unknown[] = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { if (depth > 0) inStr = true; continue; }
+    if (ch === "{") { if (depth === 0) start = i; depth++; }
+    else if (ch === "}" && depth > 0) {
+      depth--;
+      if (depth === 0 && start >= 0) { try { out.push(JSON.parse(body.slice(start, i + 1))); } catch { /* not JSON */ } start = -1; }
+    }
+  }
+  return out;
+}
+
+/** The first JSON object in a model reply. */
 export function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
-  const body = fenced ? fenced[1]! : text;
-  const a = body.indexOf("{"), b = body.lastIndexOf("}");
+  const all = extractAllJson(text);
+  if (all.length) return all[0];
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a < 0 || b <= a) throw new Error("The reply contained no JSON object");
-  return JSON.parse(body.slice(a, b + 1));
+  return JSON.parse(text.slice(a, b + 1));
 }
 
 const State = Annotation.Root({
@@ -58,18 +77,21 @@ const DRAFT_FORMAT = `Reply with ONE JSON object only (no prose, no code fences)
            | {"key", "label", "type": "color", "default": "#rrggbb"} | {"key", "label", "type": "boolean", "default": boolean}
            | {"key", "label", "type": "select", "options": [{"value","label"}], "default": string} ],
  "code": string (the whole create function as JavaScript source)}
-Expose 3-8 useful params (colours, speed, size, density…). Read them with num/str/flag so defaults also work.`;
+Expose 3-8 useful params (colours, speed, size, density…). Read them with num/str/flag so defaults also work.
+ONE ELEMENT ONLY: one object, OR one background, OR one particle effect. Never combine them in one asset.`;
 
 export function startCreateAsset(input: CreateAssetInput): AgentJob {
   const job: AgentJob = { id: randomUUID(), kind: "create-asset", status: "running", steps: [], startedAt: Date.now() };
-  jobs.set(job.id, job);
+  registerJob(job);
+  logJob(job, { kind: "info", label: "request", content: `${input.baseAssetId ? `Change asset ${input.baseAssetId}: ` : ""}${input.request}` });
   const names = { master: "Master", creative: "Creative model" };
   const step = (at: string, label: string, detail?: string) => {
+    checkCancel(job);
     for (const s of job.steps) if (s.state === "running") s.state = "done";
     job.steps.push({ at, label, detail, state: "running" });
   };
   const call = async (role: "master" | "creative", task: AiTaskId, system: string, user: string, json: boolean, maxTokens: number) => {
-    const res = await runTask({ task, system, messages: [{ role: "user", content: user }], json, maxTokens,
+    const res = await loggedTask(job, `${role} · ${task}`, { task, system, messages: [{ role: "user", content: user }], json, maxTokens,
       overrideModel: input.overrides?.[role], approved: input.approved, projectId: input.projectId });
     if (!res.ok) throw new Stopped(res.stop, role);
     return res;
@@ -105,6 +127,7 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
       } catch (e) {
         const msg = e instanceof PipelineError ? `${e.stage}: ${e.message}` : (e as Error).message;
         job.steps[job.steps.length - 1]!.detail = msg.slice(0, 300);
+        logJob(job, { kind: "error", label: "check", content: msg });
         return { lastError: msg };
       }
     })
@@ -172,12 +195,14 @@ export function startCreateAsset(input: CreateAssetInput): AgentJob {
       }
       const out = (await graph.invoke({ input, baseCode, attempts: 0, draft: null, test: null, result: null, lastError: null, rawDraft: null, brief: "" }, { recursionLimit: 20 })) as S;
       for (const s of job.steps) if (s.state === "running") s.state = out.result ? "done" : "error";
-      if (out.result) { job.status = "done"; job.asset = out.result.asset; job.warnings = out.result.warnings; }
+      if (out.result) { job.status = "done"; job.asset = out.result.asset; job.warnings = out.result.warnings; logJob(job, { kind: "result", label: "asset", content: `${out.result.asset.name} (${out.result.asset.id}) saved to Asset Review` }); }
       else { job.status = "error"; job.error = `Gave up after ${MAX_ATTEMPTS} attempts. Last problem: ${out.lastError ?? "unknown"}`; }
     } catch (e) {
       for (const s of job.steps) if (s.state === "running") s.state = "error";
-      if (e instanceof Stopped) { job.status = "stopped"; job.stop = { ...e.stop, role: e.role }; }
+      if (e instanceof Cancelled) { job.status = "cancelled"; job.error = "Stopped by you"; }
+      else if (e instanceof Stopped) { job.status = "stopped"; job.stop = { ...e.stop, role: e.role }; }
       else { job.status = "error"; job.error = (e as Error).message; }
+      logJob(job, { kind: "error", label: "end", content: job.error ?? job.stop?.message ?? "stopped" });
     } finally {
       job.finishedAt = Date.now();
     }

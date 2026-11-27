@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { exportVideo, type ExportTarget } from "@pms/rendering";
 import { ExportRequestSchema, clipAudioToWindow, frameSize, sceneLayout, sceneRangeWindow, slugify, totalDuration, type ExportJob } from "@pms/shared";
 import { config, paths } from "../config";
+import { getPool } from "../db";
 import { listProjects, projectDir, projectFile, readProject } from "../projects/store";
 import { ensureExportDir, pickFolder } from "../system/folderPicker";
 
@@ -13,6 +14,39 @@ const jobs = new Map<string, ExportJob>();
 /** Files produced by exports in this session ("Show in folder" is only allowed for these and renders/). */
 const exported = new Set<string>();
 let running: Promise<void> = Promise.resolve();
+const controllers = new Map<string, AbortController>();
+
+// ---- v0.6 render queue persistence (best effort: the export still works without the database) ----
+async function saveJob(job: ExportJob) {
+  const p = getPool();
+  if (!p) return;
+  await p.query(
+    `insert into render_jobs (id, project_id, label, request, status, frame, total_frames, output_path, encoder_used, error, started_at, finished_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,to_timestamp($11/1000.0),to_timestamp($12/1000.0))
+     on conflict (id) do update set status=excluded.status, frame=excluded.frame, output_path=excluded.output_path, encoder_used=excluded.encoder_used,
+       error=excluded.error, started_at=excluded.started_at, finished_at=excluded.finished_at`,
+    [job.id, job.request.projectId ?? null, job.label ?? "", JSON.stringify(job.request), job.status, job.frame, job.totalFrames, job.outputPath ?? null,
+      job.encoderUsed ?? null, job.error ?? null, job.status === "queued" ? null : job.startedAt, job.finishedAt ?? null],
+  ).catch(() => undefined);
+}
+/** Jobs that were queued or running when the server stopped can't continue: mark them. */
+export async function markInterruptedJobs() {
+  const p = getPool();
+  if (!p) return 0;
+  const r = await p.query("update render_jobs set status = 'error', error = 'Interrupted: the server stopped', finished_at = now() where status in ('queued', 'rendering', 'encoding')");
+  return r.rowCount ?? 0;
+}
+async function listJobs(limit = 50): Promise<ExportJob[]> {
+  const p = getPool();
+  const live = [...jobs.values()];
+  if (!p) return live.sort((a, b) => b.startedAt - a.startedAt);
+  const r = await p.query<{ id: string; label: string; request: ExportJob["request"]; status: ExportJob["status"]; frame: number; total_frames: number; output_path: string | null;
+    encoder_used: string | null; error: string | null; created_at: Date; started_at: Date | null; finished_at: Date | null }>("select * from render_jobs order by created_at desc limit $1", [limit]);
+  return r.rows.map((x) => jobs.get(x.id) ?? {
+    id: x.id, label: x.label, request: x.request, status: x.status, frame: x.frame, totalFrames: x.total_frames, outputPath: x.output_path ?? undefined,
+    encoderUsed: x.encoder_used ?? undefined, error: x.error ?? undefined, startedAt: (x.started_at ?? x.created_at).getTime(), finishedAt: x.finished_at?.getTime(),
+  });
+}
 
 /**
  * Resolves what to render and where: a whole project (scenes + audio) goes to the
@@ -63,40 +97,63 @@ export async function exportRoutes(app: FastifyInstance) {
     } catch (e) {
       return reply.code(400).send({ error: (e as Error).message });
     }
+    const range = req.scenes ? (req.scenes.from === req.scenes.to ? ` · scene ${req.scenes.from + 1}` : ` · scenes ${req.scenes.from + 1}–${req.scenes.to + 1}`) : "";
     const job: ExportJob = {
       id: randomUUID(),
       request: req,
+      label: `${resolved.label}${range}`,
       status: "queued",
       frame: 0,
       totalFrames: Math.max(1, Math.round(resolved.target.duration * req.fps)),
       startedAt: Date.now(),
     };
     jobs.set(job.id, job);
+    const ctrl = new AbortController();
+    controllers.set(job.id, ctrl);
+    void saveJob(job);
     const outputPath = resolve(resolved.outDir, outputName(resolved.label, req));
     running = running.then(async () => {
+      if (ctrl.signal.aborted) { job.status = "cancelled"; job.finishedAt = Date.now(); void saveJob(job); controllers.delete(job.id); return; }
       job.status = "rendering";
       job.startedAt = Date.now();
+      void saveJob(job);
+      let lastSave = 0;
       try {
         const res = await exportVideo(req, {
           webUrl: config.webUrl,
           outputPath,
           target: resolved.target,
+          signal: ctrl.signal,
           onProgress: (p) => {
             job.frame = p.frame;
             job.status = p.phase;
+            if (Date.now() - lastSave > 2000) { lastSave = Date.now(); void saveJob(job); }
           },
         });
         Object.assign(job, { status: "done", outputPath: res.outputPath, encoderUsed: res.encoderUsed, gpuRenderer: res.gpuRenderer });
         exported.add(resolve(res.outputPath));
       } catch (e) {
-        job.status = "error";
-        job.error = (e as Error).message;
-        app.log.error(e);
+        if (ctrl.signal.aborted) { job.status = "cancelled"; job.error = undefined; }
+        else { job.status = "error"; job.error = (e as Error).message; app.log.error(e); }
       } finally {
         job.finishedAt = Date.now();
+        controllers.delete(job.id);
+        void saveJob(job);
       }
     });
     return job;
+  });
+
+  /** v0.6 render queue: recent jobs (live progress for running ones). */
+  app.get<{ Querystring: { limit?: string } }>("/api/render/jobs", async (req) => listJobs(Math.min(200, Math.max(1, Number(req.query.limit) || 50))));
+  /** Cancel a queued or running export. */
+  app.post<{ Params: { id: string } }>("/api/export/:id/cancel", async (req, reply) => {
+    const c = controllers.get(req.params.id);
+    if (!c) return reply.code(404).send({ error: "This job is not queued or running" });
+    c.abort();
+    const job = jobs.get(req.params.id);
+    if (job && job.status === "queued") { job.status = "cancelled"; job.finishedAt = Date.now(); void saveJob(job); }
+    return { ok: true };
   });
 
   app.get<{ Params: { id: string } }>("/api/export/:id", async (request, reply) => {

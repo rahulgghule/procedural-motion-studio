@@ -198,16 +198,25 @@ export interface AiUsageSummary {
 
 /** v0.5 agent jobs (create / change a code asset). Polled by the app for progress. */
 export interface JobStep { at: string; label: string; detail?: string; state: "running" | "done" | "error" }
+/** One line of an AI job's log: what was sent to a model, what came back, which tool ran and its result. */
+export interface JobLogEntry { t: number; kind: "prompt" | "response" | "tool" | "result" | "error" | "info"; label: string; model?: string; content: string }
+
 export interface AgentJob {
   id: string;
-  kind: "create-asset";
-  status: "running" | "done" | "error" | "stopped";
+  kind: "create-asset" | "agent";
+  status: "running" | "done" | "error" | "stopped" | "cancelled";
+  /** Full log (prompts, raw replies, tools, results). Also written to studio-data/logs/ai-jobs.jsonl. */
+  log?: JobLogEntry[];
+  /** Jobs this one started (e.g. assets the agent creates); cancelled together. */
+  children?: string[];
   steps: JobStep[];
   stop?: AiStop & { role: "master" | "creative" };
   error?: string;
   /** The new library asset (status "review"). */
   asset?: import("./scene/types").LibraryAsset;
   warnings?: string[];
+  /** Chat agent result: reply, what changed, background jobs it started, and the new project (apply as one undo step). */
+  result?: { reply: string; actions: string[]; jobs: string[]; state?: import("./scene/types").ProjectState; shots?: import("./scene/plan").Shot[] };
   startedAt: number;
   finishedAt?: number;
 }

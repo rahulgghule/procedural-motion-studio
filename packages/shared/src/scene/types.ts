@@ -182,6 +182,8 @@ export interface ProjectDoc {
   /** Scene ids in timeline order. */
   scenes: string[];
   audio: AudioClip[];
+  /** v0.6: the look of the whole video (Plan tab → Theme). */
+  theme?: import("./theme").Theme;
 }
 
 /** What the editor holds and the server saves. */

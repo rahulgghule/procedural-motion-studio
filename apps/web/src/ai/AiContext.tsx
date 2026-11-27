@@ -22,6 +22,10 @@ interface AiApi {
   /** Edit one scene part by prompt (stop-and-ask on model problems). Returns the validated part or a message. */
   editScene: (req: { instruction: string; scene: SceneDoc; allowedAssets: string[]; projectId?: string }) =>
     Promise<{ ok: true; part: "background" | "camera" | "lighting" | "particles" | "objects"; value: unknown; why: string; notes: string[] } | { ok: false; message: string }>;
+  /** Run any server job (plan shots, build…) with live progress and stop-and-ask. */
+  runAgentLike: (start: () => Promise<AgentJob>, onProgress: (job: AgentJob) => void) => Promise<AgentJob | null>;
+  /** Run the chat agent (tools) with live steps and stop-and-ask. */
+  runAgent: (body: Omit<Parameters<typeof api.aiAgent>[0], never>, onProgress: (job: AgentJob) => void) => Promise<AgentJob | null>;
   /** Run an agent job (create / change a code asset) with progress updates and stop-and-ask. */
   runAssetJob: (req: { request: string; baseAssetId?: string; projectId?: string }, onProgress: (job: AgentJob) => void) => Promise<AgentJob | null>;
   masterModel: AiModel | undefined;
@@ -96,12 +100,12 @@ export function AiProvider({ children }: { children: ReactNode }) {
     return { ok: false, error: "Stopped after several switches" };
   }, [settings, toast]);
 
-  const runAssetJob = useCallback(async (req: { request: string; baseAssetId?: string; projectId?: string }, onProgress: (job: AgentJob) => void) => {
+  const runJobLoop = useCallback(async (start: (o: { overrides: { master?: string; creative?: string }; approved: boolean }) => Promise<AgentJob>, onProgress: (job: AgentJob) => void) => {
     const overrides: { master?: string; creative?: string } = {};
     let approved = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       let job: AgentJob;
-      try { job = await api.aiCreateAsset({ ...req, overrides, approved }); } catch (e) { toast.show((e as Error).message, "error"); return null; }
+      try { job = await start({ overrides, approved }); } catch (e) { toast.show((e as Error).message, "error"); return null; }
       onProgress(job);
       while (job.status === "running") {
         await new Promise((r) => setTimeout(r, 800));
@@ -126,6 +130,11 @@ export function AiProvider({ children }: { children: ReactNode }) {
     }
     return null;
   }, [settings, toast]);
+  const runAssetJob = useCallback((req: { request: string; baseAssetId?: string; projectId?: string }, onProgress: (job: AgentJob) => void) =>
+    runJobLoop(({ overrides, approved }) => api.aiCreateAsset({ ...req, overrides, approved }), onProgress), [runJobLoop]);
+  const runAgentLike = useCallback((start: () => Promise<AgentJob>, onProgress: (job: AgentJob) => void) => runJobLoop(() => start(), onProgress), [runJobLoop]);
+  const runAgent = useCallback((body: Parameters<typeof api.aiAgent>[0], onProgress: (job: AgentJob) => void) =>
+    runJobLoop(() => api.aiAgent(body), onProgress), [runJobLoop]);
 
   const editScene = useCallback(async (req: { instruction: string; scene: SceneDoc; allowedAssets: string[]; projectId?: string }) => {
     const overrides: { master?: string } = {};
@@ -155,9 +164,9 @@ export function AiProvider({ children }: { children: ReactNode }) {
 
   const masterModel = settings ? models.find((m) => m.id === (settings.master === "local" ? settings.masterLocal : settings.masterCloud)) : undefined;
   const value = useMemo<AiApi>(() => ({
-    models, settings, summary, error, refresh, saveSettings, run, runAssetJob, editScene, masterModel, settingsOpen,
+    models, settings, summary, error, refresh, saveSettings, run, runAssetJob, runAgent, runAgentLike, editScene, masterModel, settingsOpen,
     openSettings: (section = "models") => setSettingsOpen(section), closeSettings: () => setSettingsOpen(null),
-  }), [models, settings, summary, error, refresh, saveSettings, run, runAssetJob, editScene, masterModel, settingsOpen]);
+  }), [models, settings, summary, error, refresh, saveSettings, run, runAssetJob, runAgent, runAgentLike, editScene, masterModel, settingsOpen]);
 
   return (
     <Ctx.Provider value={value}>

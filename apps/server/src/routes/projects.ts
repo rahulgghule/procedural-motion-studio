@@ -1,9 +1,10 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { extname } from "node:path";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import type { FastifyInstance } from "fastify";
+import { PlanSchema } from "@pms/shared";
 import { saveAudio } from "../projects/audio";
 import {
-  createProject, listProjects, projectFile, readProject, readSnapshot, sceneHistory, writeProject,
+  createProject, listProjects, projectDir, projectFile, readProject, readSnapshot, sceneHistory, writeProject,
 } from "../projects/store";
 
 const MIME: Record<string, string> = {
@@ -26,6 +27,45 @@ export async function projectRoutes(app: FastifyInstance) {
     } catch (e) {
       return fail(reply, e);
     }
+  });
+
+  /** v0.6: the video plan (script, theme, shots) of a project: plan/plan.json. */
+  app.get<{ Params: { id: string } }>("/api/projects/:id/plan", async (req, reply) => {
+    try { const f = join(projectDir(req.params.id), "plan", "plan.json"); return PlanSchema.parse(existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {}); }
+    catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+  app.put<{ Params: { id: string }; Body: unknown }>("/api/projects/:id/plan", async (req, reply) => {
+    const p = PlanSchema.safeParse(req.body);
+    if (!p.success) return reply.code(400).send({ error: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+    try {
+      const dir = join(projectDir(req.params.id), "plan");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "plan.json"), JSON.stringify(p.data, null, 1), "utf8");
+      return { ok: true };
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+
+  /** v0.6: AI chat history of a project (plan/chat.json), so the conversation survives reloads. */
+  app.get<{ Params: { id: string } }>("/api/projects/:id/chat", async (req, reply) => {
+    try {
+      const f = join(projectDir(req.params.id), "plan", "chat.json");
+      return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { messages: [] };
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+  app.put<{ Params: { id: string }; Body: { messages?: unknown } }>("/api/projects/:id/chat", async (req, reply) => {
+    try {
+      const raw = Array.isArray(req.body?.messages) ? req.body.messages : [];
+      const messages = raw.slice(-200).filter((m): m is Record<string, unknown> => !!m && typeof m === "object")
+        .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "").slice(0, 8000),
+          ...(typeof m.meta === "string" ? { meta: m.meta.slice(0, 300) } : {}), ...(m.error === true ? { error: true } : {}),
+          ...(Array.isArray(m.actions) ? { actions: m.actions.filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 300)) } : {}),
+          ...(typeof m.jobId === "string" && /^[0-9a-f-]{36}$/.test(m.jobId) ? { jobId: m.jobId } : {}),
+          at: typeof m.at === "number" ? m.at : Date.now() }));
+      const dir = join(projectDir(req.params.id), "plan");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "chat.json"), JSON.stringify({ messages }, null, 1), "utf8");
+      return { ok: true, count: messages.length };
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
   });
 
   app.get<{ Params: { id: string } }>("/api/projects/:id", async (req, reply) => {

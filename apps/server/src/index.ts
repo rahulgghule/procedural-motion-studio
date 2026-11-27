@@ -4,7 +4,8 @@ import { getPool, migrate } from "./db";
 import { seedModels } from "./ai/store";
 import { registerCodeDefs, seedBuiltins } from "./library/store";
 import { aiRoutes } from "./routes/ai";
-import { exportRoutes } from "./routes/exportJobs";
+import { feedbackRoutes } from "./routes/feedback";
+import { exportRoutes, markInterruptedJobs } from "./routes/exportJobs";
 import { libraryRoutes } from "./routes/library";
 import { projectRoutes } from "./routes/projects";
 import { health } from "./system/probe";
@@ -16,6 +17,7 @@ await app.register(exportRoutes);
 await app.register(projectRoutes);
 await app.register(libraryRoutes);
 await app.register(aiRoutes);
+await app.register(feedbackRoutes);
 
 // Apply pending DB migrations on start, then make sure the built-in code assets are in the library.
 if (getPool()) {
@@ -23,6 +25,8 @@ if (getPool()) {
     const applied = await migrate();
     if (applied.length) app.log.info(`DB migrations applied: ${applied.join(", ")}`);
     await registerCodeDefs();
+    const interrupted = await markInterruptedJobs();
+    if (interrupted) app.log.info(`Render queue: ${interrupted} job(s) marked interrupted`);
     const seeded = await seedBuiltins();
     if (seeded) app.log.info(`Library: added ${seeded} built-in assets`);
     const models = await seedModels();

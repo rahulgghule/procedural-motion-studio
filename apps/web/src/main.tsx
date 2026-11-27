@@ -10,7 +10,11 @@ import "./styles/editor.css";
 import "./styles/v03.css";
 import "./styles/v04.css";
 import "./styles/v05.css";
+import { installErrorLog } from "./ui/errorLog";
 import { App } from "./App";
+
+// Collect recent errors for Help → Report a problem.
+installErrorLog();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

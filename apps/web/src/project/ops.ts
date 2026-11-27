@@ -4,7 +4,7 @@
  */
 import { produce } from "immer";
 import {
-  SCENE_TEMPLATES, defaultParams, getAssetDef, keyIndexAt, makeObject, sampleVec3, uid, upsertKey,
+  SCENE_TEMPLATES, applyTheme, defaultParams, getAssetDef, keyIndexAt, makeObject, sampleVec3, uid, upsertKey,
   type AudioClip, type AudioTrack, type CameraProp, type Ease, type Key, type LibraryRef, type ObjectDoc, type OutputSettings,
   type Params, type ProjectState, type SceneDoc, type Space, type TransformProp, type Vec3,
 } from "@pms/shared";
@@ -365,5 +365,13 @@ export function setScenePart(s: ProjectState, sceneId: string, part: ScenePartNa
   return updateScene(s, sceneId, (sc) => {
     if (part === "objects") sc.objects = value as typeof sc.objects;
     else (sc as unknown as Record<string, unknown>)[part] = value;
+  });
+}
+
+/** v0.6: the project's theme; optionally re-style every scene with it (one undo step). */
+export function setProjectTheme(s: ProjectState, theme: import("@pms/shared").Theme, applyToScenes = false): ProjectState {
+  return produce(s, (d) => {
+    d.project.theme = theme;
+    if (applyToScenes) for (const id of d.project.scenes) if (d.scenes[id]) d.scenes[id] = applyTheme(d.scenes[id] as SceneDoc, theme) as typeof d.scenes[string];
   });
 }

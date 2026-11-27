@@ -1,5 +1,6 @@
 import { Activity, Cloud, Cpu, Maximize, Redo2, Undo2 } from "lucide-react";
 import { useAi } from "../ai/AiContext";
+import { useChat } from "../ai/ChatContext";
 import type { LayoutApi } from "../dock/useLayout";
 import { useProject } from "../project/ProjectContext";
 import { LayoutMenu } from "./LayoutMenu";
@@ -8,11 +9,11 @@ import { ProjectMenu } from "./ProjectMenu";
 
 export type WorkspaceId = "plan" | "edit" | "assets" | "review" | "render" | "settings";
 export const WORKSPACES: { id: WorkspaceId; label: string; arrives?: string }[] = [
-  { id: "plan", label: "Plan", arrives: "v0.6" },
+  { id: "plan", label: "Plan" },
   { id: "edit", label: "Edit" },
   { id: "assets", label: "Assets" },
   { id: "review", label: "Review", arrives: "v0.7" },
-  { id: "render", label: "Render", arrives: "v0.6" },
+  { id: "render", label: "Render" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -56,6 +57,7 @@ export function TopBar(props: {
         <button className="tb-icon" title="Redo (Ctrl+Y)" disabled={!store.canRedo} onClick={store.redo}><Redo2 size={16} strokeWidth={1.75} /></button>
         <span className="tb-divider" />
         {props.workspace === "edit" && <LayoutMenu api={props.layout} />}
+        <AiWorking />
         <MasterToggle />
         <UsageChip />
         <button className="tb-icon" title="Full screen (F11)" onClick={toggleFullscreen}><Maximize size={16} strokeWidth={1.75} /></button>
@@ -94,5 +96,18 @@ function UsageChip() {
       title={t ? `Today: ${t.calls} AI calls · ${t.input + t.output} tokens · $${t.costUsd.toFixed(4)} spent${t.equivUsd > t.costUsd ? ` (≈$${t.equivUsd.toFixed(4)} API-equivalent incl. subscription)` : ""}` : "AI usage"}>
       <Activity size={12} /> {t ? `${fmtTokens(t.input + t.output)} · $${t.costUsd.toFixed(2)}` : "–"}
     </button>
+  );
+}
+
+/** Visible from every tab while the AI agent works in the background; Stop keeps what's already done. */
+function AiWorking() {
+  const chat = useChat();
+  if (!chat.running) return null;
+  const step = chat.running.steps[chat.running.steps.length - 1];
+  return (
+    <span className="ai-working" title={step ? `${step.label}${step.detail ? ` · ${step.detail}` : ""}` : "AI agent working"}>
+      <i className="ai-working-dot" /> AI working{step ? `: ${step.label}` : "…"}
+      <button onClick={chat.stop} title="Stop the AI (what's already done is kept)">Stop</button>
+    </span>
   );
 }

@@ -2,6 +2,38 @@
 
 Each version is tagged in Git (`vX.Y`) and backed up with `pnpm backup`. Newest version first.
 
+## v0.6.0: Full pipeline + themes = MVP (built)
+
+**Added: script in, finished video out (Plan tab)**
+- **1 Script & format:** paste the script, add notes, choose scene count / length, format and an AI budget. **Plan shots with AI** turns it into a shot list (title, length, narration, visual, background, objects, camera, on-screen title).
+- **2 Theme:** four built-in themes (Cinematic space, Neon tech, Clean minimal, Warm documentary) and an editor (colours, background, titles, lighting, camera) with a live preview; **Apply to all scenes**.
+- **3 Shots & dry run:** edit every shot; see which library asset would be used for each need (and why), what is missing, how many AI calls and what it would cost; optionally create missing assets with AI.
+- **4 Build:** every scene is made from the library with the theme, objects laid out, a 2D title added, checked for errors and black frames in the background, and placed on the timeline (replace or append, one undo step).
+
+**Added: AI chat agent**
+- **Agent mode:** a LangGraph agent with tools: add, rename, lengthen or delete scenes, edit a scene, search and add assets, remove layers, create new assets. All its changes are one undo step.
+- **Works on what you selected:** a chip shows the selected layer, scene, camera or background ("Earth · Scene 1"); with nothing selected the AI works it out from your message.
+- **History** is saved with the project and comes back after a reload. Ask mode answers without changing anything.
+
+**Added: AI work keeps running, with logs**
+- The chat agent runs as an app-level service: switch tabs, open Settings or close the chat panel and it keeps working. A top-bar chip shows "AI working: <step>" with **Stop** (what's already done is kept).
+- **Log** on every agent reply: your message, each exact prompt sent to a model, the raw reply (tokens, time), every tool and its result. **Copy all** to share it. Also written to `studio-data/logs/ai-jobs.jsonl`.
+- **New things go straight into your scene:** when the agent (or the Plan build with "create missing") makes a new asset, it is added to the scene right away and also saved to Asset Review for the library later. No approval needed to use it in your project.
+- The agent builds scenes element by element (background, objects, particles, camera move), reuses library assets first, and creates only what is missing, one element per asset. "create scene 4" adds the scene at that position.
+- The agent understands replies with several tool calls at once.
+
+**Added: feedback**
+- **Help → Report a problem / idea:** a short form (bug, not working, feature idea, other) that attaches the app context (version, tab, project, scene, selection, AI setup, last AI job) and the recent errors of this session (error messages, crashed panels, uncaught errors).
+- **Settings → My feedback** (also Help → My feedback): all reports, Open / All, **Copy all** to paste everything at once, Copy one, Mark fixed, Delete. Saved in `studio-data/feedback.json`.
+
+**Added: export and render**
+- Codec **H.264 or H.265** (GPU or CPU), rate control **quality preset / CRF / bitrate**, audio bitrate and sample rate.
+- **Render tab:** export settings plus a **render queue** saved in the database: progress, time left, cancel, show in folder, render again, history (jobs interrupted by a restart are marked).
+
+**Changed**
+- **AI assets are one element:** an AI asset is one object, one background or one particle effect, never a whole scene. The test render refuses assets that mix them (e.g. an object that paints the sky) and sends them back for a fix.
+- Asset search ranks exact words first (name > tags > description), so "Moon" finds the rocky planet, "star field" the Star field and "slow dolly" the Dolly move.
+
 ## v0.5.0: Agents + AI asset creation (in progress)
 
 **Added**

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, CheckCircle2, Copy, Info, TriangleAlert, X } from "lucide-react";
+import { recordError } from "./errorLog";
 
 type Kind = "info" | "success" | "error";
 interface ToastItem { id: number; text: string; kind: Kind }
@@ -21,6 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const close = useCallback((id: number) => setItems((l) => l.filter((t) => t.id !== id)), []);
   const show = useCallback((text: string, kind: Kind = "info") => {
     const id = next++;
+    if (kind === "error") recordError("toast", text);
     setItems((l) => [...l.slice(-3), { id, text, kind }]);
   }, []);
   const api = useMemo(() => ({ show }), [show]);

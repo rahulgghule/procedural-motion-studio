@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ThemeSchema } from "./theme";
 
 /** zod schemas used by the server to validate saved projects (never trust the client). */
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
@@ -44,6 +45,7 @@ export const ProjectStateSchema = z.object({
       fps: z.number().int().min(1).max(120), exportDir: z.string().max(500).optional() }),
     scenes: z.array(id).min(1).max(200),
     audio: z.array(audioClip).max(200),
+    theme: ThemeSchema.optional(),
   }),
   scenes: z.record(SceneDocSchema),
 }).refine((s) => s.project.scenes.every((sid) => s.scenes[sid]?.id === sid), { message: "Scene list and scene data don't match" });

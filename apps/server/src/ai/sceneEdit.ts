@@ -1,4 +1,4 @@
-import { SceneDocSchema, defaultParams, getAssetDef, type AiStop, type AssetDef, type ObjectDoc, type SceneDoc } from "@pms/shared";
+import { SceneDocSchema, defaultParams, getAssetDef, type AiRunRequest, type AiRunResult, type AiStop, type AssetDef, type ObjectDoc, type SceneDoc } from "@pms/shared";
 import { extractJson } from "./agents";
 import { runTask } from "./router";
 
@@ -18,6 +18,8 @@ export interface SceneEditInput {
   overrides?: { master?: string };
   approved?: boolean;
   projectId?: string;
+  /** Use this instead of runTask (the chat agent passes a logging runner). */
+  runner?: (req: AiRunRequest) => Promise<AiRunResult>;
 }
 export type SceneEditResult =
   | { ok: true; part: ScenePart; value: unknown; why: string; notes: string[] }
@@ -91,7 +93,7 @@ function validate(part: ScenePart, raw: unknown, s: SceneDoc, allowed: Set<strin
 
 export async function editScenePart(input: SceneEditInput): Promise<SceneEditResult> {
   const call = async (system: string, user: string, maxTokens: number) => {
-    const r = await runTask({ task: "scene_edit", system, messages: [{ role: "user", content: user }], json: true, maxTokens,
+    const r = await (input.runner ?? runTask)({ task: "scene_edit", system, messages: [{ role: "user", content: user }], json: true, maxTokens,
       overrideModel: input.overrides?.master, approved: input.approved, projectId: input.projectId, sceneId: input.scene.id });
     if (!r.ok) throw new Stop(r.stop);
     return extractJson(r.text);

@@ -39,12 +39,12 @@ export async function exportVideo(
   const totalFrames = Math.max(1, Math.round(opts.target.duration * req.fps));
   const ff = ffmpegInfo();
   if (!ff.found) throw new Error("FFmpeg not found on PATH.");
-  const enc = encoderArgs(req.encoder, req.quality, ff.nvenc.includes("h264_nvenc"));
+  const enc = encoderArgs(req.encoder, req.quality, ff.nvenc, { codec: req.codec, rateControl: req.rateControl, crf: req.crf, bitrateMbps: req.bitrateMbps });
   const audio = buildAudioMix(opts.target.audio ?? [], totalFrames / req.fps);
 
   mkdirSync(dirname(opts.outputPath), { recursive: true });
   const browser = await launchRenderBrowser();
-  const pipe = startFfmpeg(req.fps, enc.args, opts.outputPath, audio);
+  const pipe = startFfmpeg(req.fps, enc.args, opts.outputPath, audio, { bitrate: req.audioBitrate, rate: req.audioRate });
   try {
     const { page, gpu } = await openRenderPage(browser, { webUrl: opts.webUrl, query: `${opts.target.query}&w=${width}&h=${height}` });
     for (let i = 0; i < totalFrames; i++) {

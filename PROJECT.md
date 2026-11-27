@@ -58,11 +58,12 @@
 
 | | |
 |---|---|
-| **Current version** | **v0.5.0 (in progress)**: Agents + AI asset creation, built on v0.4 (committed locally, not tagged) |
+| **Current version** | **v0.6.0 (built, not tagged)**: Full pipeline + themes = MVP, plus the v0.4/v0.5 work (all committed locally; tags and push wait for the owner) |
 | **v0.3 state** | ✅ Released 2026-11-26 (tag `v0.3`, pushed, backed up) |
 | **v0.4 state** | 🟡 Built: registry, encrypted keys, providers (Ollama, LM Studio, Gemini, OpenAI-compatible, Claude CLI), router with stop-and-ask, usage log + dashboard + budgets, Settings screen, top-bar Master toggle and usage chip, working AI chat. Typecheck clean, 63 tests, browser run. **Blocked on the owner:** install Ollama + `qwen3:8b`, add a Gemini API key, sign in the Claude CLI once (`claude` → `/login`); then run the "Done when" check and release |
 | **v0.5 state** | 🟡 Built: code assets (SDK, safety check, engine runtime, storage, copy-on-use), sandbox test + thumbnail, similarity check + compare, LangGraph create-asset workflow with auto-fix, Instruct AI, scene-part edits by prompt in the AI chat, error boundaries. Typecheck clean, 73 tests; a hand-written "Purple nebula" passed the whole pipeline. **AI steps not run yet:** no model answers on this PC (same blocker as v0.4) |
-| **Next version** | **v0.6**: Full pipeline + themes = MVP (§14) |
+| **v0.6 state** | 🟡 Built: Plan tab (script → AI shot list → dry run with asset matches and cost → build scenes with retrieval + theme + layout, each checked for errors/black frames), themes + editor, contextual retrieval/ranking, LangGraph chat agent with tools + selection focus + saved history, one-element-only assets, H.264/H.265 + CRF/bitrate + audio export options, Render tab with a DB-backed queue (cancel, re-run, history). 82 tests; pipeline and agent run end to end with Gemini |
+| **Next version** | **v0.7**: Video Review (§14) |
 | **Last stable tag** | `v0.3` (2026-11-26) · earlier: `v0.2`, `v0.1` |
 | **Remote** | GitHub, private: `rahulgghule/procedural-motion-studio` (code only; `studio-data/` stays local) |
 | **Last updated** | 2026-11-26 (v0.4 build) |
@@ -244,6 +245,14 @@ Automating Youtube/
 | Scene-part edit agent | `apps/server/src/ai/sceneEdit.ts`, op `setScenePart` |
 | Asset Review AI tools (create, Instruct AI, code, compare) | `apps/web/src/workspaces/ReviewAiTools.tsx`, `apps/web/src/styles/v05.css` |
 | Error boundary | `apps/web/src/ui/ErrorBoundary.tsx` |
+| Chat agent (LangGraph tools, focus) | `apps/server/src/ai/chatAgent.ts`, `apps/web/src/panels/Placeholder/AiPanel.tsx` |
+| Chat history | `GET/PUT /api/projects/:id/chat` → `plan/chat.json` |
+| Asset retrieval + ranking | `packages/shared/src/scene/retrieval.ts` (`rankAssets`, `guessCategory`) |
+| Themes | `packages/shared/src/scene/theme.ts` (`BUILTIN_THEMES`, `applyTheme`), op `setProjectTheme` |
+| Plan: shots, dry run, build | `packages/shared/src/scene/plan.ts`, `apps/server/src/ai/pipeline.ts`, `apps/web/src/workspaces/PlanPage.tsx` |
+| Scene technical check | `apps/web/src/render/sandbox.ts` (`checkScene`), `packages/rendering/src/browser.ts` (`openSandbox`) |
+| Export options (codec, CRF, bitrate, audio) | `packages/rendering/src/ffmpeg.ts` (`encoderArgs`), `ExportRequestSchema` |
+| Render queue (DB) | `db/migrations/005_render_jobs.sql`, `apps/server/src/routes/exportJobs.ts`, `apps/web/src/workspaces/RenderPage.tsx` |
 | AI chat panel | `apps/web/src/panels/Placeholder/AiPanel.tsx` |
 | Export one scene / a scene range | `packages/shared/src/scene/timeline.ts` (`sceneRangeWindow`, `clipAudioToWindow`), `ExportRequestSchema.scenes`, `apps/server/src/routes/exportJobs.ts`, `apps/web/src/render/main.ts` (`from`/`to`), Export panel Range group |
 | Audio preview playback | `apps/web/src/editor/audioPreview.ts` |
@@ -393,6 +402,8 @@ code/scenes/NN-name.ts       one module per scene: imports the code assets it us
 
 - **AI tables** (`003_ai.sql`): `ai_models(id, name, provider, model_id, base_url, price_in/out per 1M, rpm, rpd, private, enabled, caps, status, bench)`, `ai_secrets(model_id, ciphertext, iv, tag)` (AES-256-GCM; key file `studio-data/secrets/master.key`, never in Git), `ai_settings(key 'router' → AiSettings)`, `ai_usage(created_at, project_id, scene_id, agent, task, provider, model_id, model, input/output/cached tokens, cost_usd, billed, latency_ms, status ok|error|stopped, error)`. `billed = false` for subscription/free calls: `cost_usd` is then the API-equivalent estimate.
 - **Code assets** (`004_code_assets.sql`): `assets.code` (the JavaScript `create` function), `assets.def` (name, category, space, tags, params schema), `assets.phash` (thumbnail dHash), `assets.similar_assets` (similarity result). A code asset is its own `base`. Files: `studio-data/library/<id>/code.js`; scenes that use one keep a copy in `scenes/<id>/assets/<assetId>/code.js`.
+- **Plan and chat files:** `plan/plan.json` (script, notes, theme id, scene count/length, budget, create-missing, shots), `plan/chat.json` (AI chat history, last 200 messages). `project.json` has an optional `theme` (palette, background, title, lighting, camera).
+- **Render queue** (`005_render_jobs.sql`): `render_jobs(id, project_id, label, request jsonb, status queued|rendering|encoding|done|error|cancelled, frame, total_frames, output_path, encoder_used, error, created/started/finished)`.
 - **Claude CLI sandbox:** `studio-data/ai-sandbox/` is the empty working folder for headless Claude calls (no tools, no MCP, no project files).
 - **Source code view:** `project.ts` → `scenes/NN-name.ts` → `@extral/assets/<id>` components (Earth, Text, Dolly, …). Generated from the scene files by `codegen.ts`; the scene files stay the source of truth. Only changed params are written. The Source code tab also shows the real engine implementation of the selected asset.
 
@@ -518,11 +529,12 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 
 **Done when:** "make a purple nebula background" → Claude creates it → it appears in Asset Review next to similar assets → approved → used in a scene via prompt.
 
-### v0.6: Full pipeline + themes = MVP ⬜
-- [ ] New project wizard; storyboard → shot list; dry run + cost estimate
-- [ ] Contextual asset retrieval and ranking (SPEC §7.6); missing assets auto-created → review
-- [ ] Scenes built one by one onto the timeline; theme template editor
-- [ ] Full export panel (SPEC §10 main options) + render queue (jobs stored in the DB)
+### v0.6: Full pipeline + themes = MVP 🟡 (built 2026-11-27; owner checks it on a real 5–10 scene script)
+- [x] New project wizard (Plan tab: script, notes, scene count/length, format, budget); Master agent: script → shot list; dry run (asset matches per need, missing assets, AI calls and cost, budget check)
+- [x] Contextual asset retrieval and ranking (SPEC §7.6: exact words > tags > description, weak synonyms, theme fit, rating, review penalty, "why" for each pick); missing assets auto-created → review (optional)
+- [x] Scenes built one by one (retrieval + theme + object layout + 2D title), each checked in the headless sandbox (errors, black frames), placed on the timeline as one undo step (replace or append); theme template editor with live preview, 4 built-in themes, apply to all scenes
+- [x] Full export options (H.264/H.265 on GPU or CPU, quality preset / CRF / bitrate, audio bitrate + sample rate, range) + Render tab with a render queue stored in the DB (progress, time left, cancel, re-run, history, interrupted jobs marked)
+- [x] Owner additions: AI chat history saved per project; LangGraph chat agent with tools (list/add/update/delete scenes, edit scene, search/add assets, remove layers, create assets); the chat works on the selected item (chip) or decides from the message; AI assets must be ONE element (SDK rule + sandbox scope check)
 
 **Done when:** the MVP loop works on a real 5–10 scene script.
 
@@ -560,6 +572,10 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
 | 2026-11-26 | The project is shown as a tree of TypeScript modules (project → scenes → code assets), generated from the scene files and written to `code/` on save. Read-only for now; editing code by prompt comes with the agents (v0.5) |
 | 2026-11-26 | Camera moves are previewed on the demo robot (code model from the owner's demo), not on Earth |
 | 2026-11-26 | Preview backgrounds (Asset preview: scene or flat colour; viewport: flat colour) are display-only per-user preferences and never change the export |
+| 2026-11-27 | v0.6: no in-between version numbers (owner): the pipeline, themes, export and the chat agent ship together as v0.6 |
+| 2026-11-27 | The chat agent uses a JSON tool protocol on top of the router (works with every provider), runs as a LangGraph loop on a copy of the project, and the app applies the result as one undo step |
+| 2026-11-27 | An AI asset is ONE element (object, background or particle effect), enforced by the SDK prompt and a sandbox scope check |
+| 2026-11-27 | Scene building uses no AI: retrieval + theme + layout are deterministic; AI is only used for the shot list and for missing assets |
 | 2026-11-27 | **Auto-switch mode** (owner's request, for building/testing while no local model is installed): any enabled model does any task, failures skip to the next model in `autoOrder` without asking. Off = the original stop-and-ask behaviour |
 | 2026-11-27 | Key-based services are added as "OpenAI-compatible" models with presets (DeepSeek, OpenRouter, Groq, Mistral, Cerebras, Together) instead of one provider type each |
 | 2026-11-27 | AI-made assets are JavaScript with a fixed SDK (`create(ctx, params)`), checked statically, compiled with dangerous globals shadowed, crash-contained, sandbox-tested, and used in scenes only after approval. Personal local use; a stronger isolation (iframe/worker) can come later |
@@ -642,3 +658,13 @@ Monorepo, PostgreSQL + migration, Git + GitHub, docs, `studio-data` + backup, de
   - Fixed: step labels named Claude when Gemini worked; dark thumbnails matched each other at 97% (flat dHashes now ignored; text similarity uses overlap too; POST /api/library/:id/similarity re-checks); assets whose pixel sizes don't scale looked different in the thumbnail and the editor (the sandbox now compares 320×200 with 960×600 and sends it back for a fix; SDK rule made explicit)
   - Added: model presets (DeepSeek, OpenRouter, Groq, Mistral, Cerebras, Together, custom) and **auto-switch mode** with a try order; turned on for testing. Verified: Qwen offline → Gemini answered automatically
   - Added **Fetch models** (POST /api/ai/provider-models; key used once, not stored or returned; an existing model's saved key can be reused) with search, Free-only filter, click to use, tick to add several (keys copied server-side, encrypted); TokenRouter preset (`https://api.tokenrouter.com/v1`). Verified against OpenRouter's public list (477 models, 14 free)
+- **2026-11-27 (v0.6 build):**
+  - One-element assets (SDK + sandbox scope check); chat history per project; LangGraph chat agent with 10 tools and selection focus; retrieval + ranking; themes + editor; Plan tab (shots, dry run, build with sandbox checks); export codec/CRF/bitrate/audio; Render tab with DB queue
+  - Tested: 82 unit tests; agent "add a scene … with the star field" (3 tools, 4 s) and "make it twice as big" on the selected Earth; pipeline on a 4-sentence script → 4 shots → dry run → 4 scenes built and checked (2 s); retrieval fixed (Moon → Rocky planet, star field → Star field, dolly → Dolly); real H.265 CRF export through the queue (hevc_nvenc, verified with ffprobe); Plan/Render/chat in the browser
+  - **Next:** owner runs the MVP loop on a real 5–10 scene script; then tag/push/backup
+- **2026-11-27 (v0.6 agent fixes, owner feedback):**
+  - Agent work moved to an app-level ChatProvider (`apps/web/src/ai/ChatContext.tsx`): continues across tabs; top-bar "AI working" chip with Stop; server cancel (`POST /api/ai/jobs/:id/cancel`, children too)
+  - Job runtime `apps/server/src/ai/jobs.ts`: registry, cancel, `loggedTask` (prompt + raw reply per call), `waitForJob`; logs on the job and in `studio-data/logs/ai-jobs.jsonl`; `GET /api/ai/jobs/:id/log`; Log dialog in the chat
+  - create_asset waits and places the new asset in the scene (also in Asset Review); pipeline "create missing" waits and uses the asset; retrieval includes assets in review; recipe: element by element, camera move, one part per edit_scene
+  - Fixed: several JSON tool calls in one reply were read as the final answer (now all run in order)
+  - Tested: the owner's space-station prompt → new scene, existing planet background + new "Modular Space Station" + orbit ring + dust, layout edit (the particles asset failed because every model was over its limit; the agent fell back); background run while on the Settings tab; Log dialog

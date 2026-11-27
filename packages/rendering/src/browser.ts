@@ -69,3 +69,18 @@ export async function sandboxTest(webUrl: string, input: SandboxInput): Promise<
     await browser.close();
   }
 }
+
+/** A headless sandbox page kept open for several checks (the v0.6 build checks every scene). */
+export async function openSandbox(webUrl: string): Promise<{ checkScene: (doc: unknown) => Promise<{ ok: boolean; problems: string[]; thumbnail: string }>; close: () => Promise<void> }> {
+  const browser = await launchRenderBrowser();
+  try {
+    const { page } = await openRenderPage(browser, { webUrl, query: "sandbox=1" });
+    return {
+      checkScene: async (doc) => (await page.evaluate((d) => (window as unknown as { __studio: { checkScene: (x: unknown) => Promise<unknown> } }).__studio.checkScene(d), doc)) as { ok: boolean; problems: string[]; thumbnail: string },
+      close: () => browser.close(),
+    };
+  } catch (e) {
+    await browser.close();
+    throw e;
+  }
+}

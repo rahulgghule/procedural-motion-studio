@@ -11,7 +11,7 @@ import "@fontsource/inter/700.css";
 import { createDocRuntime, createRuntime, getScene } from "@pms/engine";
 import { locate, normalizeProject, sceneLayout, totalDuration, type ProjectState } from "@pms/shared";
 import { loadCodeAssets } from "../library/codeRegistry";
-import { runSandbox } from "./sandbox";
+import { checkScene, runSandbox } from "./sandbox";
 
 interface StudioHandle {
   ready: boolean;
@@ -20,6 +20,7 @@ interface StudioHandle {
   duration?: number;
   renderFrame?: (t: number) => string;
   sandbox?: typeof runSandbox;
+  checkScene?: typeof checkScene;
 }
 declare global {
   interface Window {
@@ -33,7 +34,7 @@ async function main() {
     // Code-asset sandbox test (v0.5): the server calls window.__studio.sandbox({...}).
     await loadCodeAssets().catch(() => undefined);
     await document.fonts.ready;
-    window.__studio = { ready: true, gpu: "sandbox", sandbox: runSandbox };
+    window.__studio = { ready: true, gpu: "sandbox", sandbox: runSandbox, checkScene };
     return;
   }
   const width = Number(q.get("w") ?? 1920);

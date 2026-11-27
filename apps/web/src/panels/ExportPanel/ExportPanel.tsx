@@ -65,9 +65,44 @@ export function ExportPanel() {
           </select>
         </div>
         <div className="field-row">
-          <label>Quality</label>
-          <Segmented value={ed.exportOpts.quality} disabled={busy} onChange={(v) => ed.setExportOpts({ ...ed.exportOpts, quality: v })}
-            options={QUALITY_PRESETS.map((q) => ({ value: q, label: cap(q) }))} />
+          <label>Codec</label>
+          <Segmented value={ed.exportOpts.codec} disabled={busy} onChange={(v) => ed.setExportOpts({ ...ed.exportOpts, codec: v })}
+            options={[{ value: "h264", label: "H.264" }, { value: "h265", label: "H.265" }]} />
+        </div>
+        <div className="field-row">
+          <label>Rate</label>
+          <Segmented value={ed.exportOpts.rateControl} disabled={busy} onChange={(v) => ed.setExportOpts({ ...ed.exportOpts, rateControl: v })}
+            options={[{ value: "preset", label: "Preset" }, { value: "crf", label: "CRF" }, { value: "bitrate", label: "Bitrate" }]} />
+        </div>
+        {ed.exportOpts.rateControl === "preset" && (
+          <div className="field-row">
+            <label>Quality</label>
+            <Segmented value={ed.exportOpts.quality} disabled={busy} onChange={(v) => ed.setExportOpts({ ...ed.exportOpts, quality: v })}
+              options={QUALITY_PRESETS.map((q) => ({ value: q, label: cap(q) }))} />
+          </div>
+        )}
+        {ed.exportOpts.rateControl === "crf" && (
+          <div className="field-row" title="Lower = better quality and bigger file. 18–23 is typical.">
+            <label>CRF / CQ</label>
+            <input className="input" type="number" min={0} max={51} value={ed.exportOpts.crf} disabled={busy} onChange={(e) => ed.setExportOpts({ ...ed.exportOpts, crf: Math.max(0, Math.min(51, Number(e.target.value) || 20)) })} />
+          </div>
+        )}
+        {ed.exportOpts.rateControl === "bitrate" && (
+          <div className="field-row" title="Target video bitrate. 1080p: 8–16, 4K: 35–60.">
+            <label>Mbit/s</label>
+            <input className="input" type="number" min={0.5} max={200} step={0.5} value={ed.exportOpts.bitrateMbps} disabled={busy} onChange={(e) => ed.setExportOpts({ ...ed.exportOpts, bitrateMbps: Math.max(0.5, Math.min(200, Number(e.target.value) || 12)) })} />
+          </div>
+        )}
+        <div className="field-row">
+          <label>Audio</label>
+          <div className="range-pick">
+            <select className="input" value={ed.exportOpts.audioBitrate} disabled={busy} onChange={(e) => ed.setExportOpts({ ...ed.exportOpts, audioBitrate: Number(e.target.value) as 192 })}>
+              {[96, 128, 192, 256, 320].map((b) => <option key={b} value={b}>{b} kbps</option>)}
+            </select>
+            <select className="input" value={ed.exportOpts.audioRate} disabled={busy} onChange={(e) => ed.setExportOpts({ ...ed.exportOpts, audioRate: Number(e.target.value) as 48000 })}>
+              <option value={48000}>48 kHz</option><option value={44100}>44.1 kHz</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -105,7 +140,7 @@ export function ExportPanel() {
 
       <div className="export-summary">
         <div className="mono">{width} × {height}</div>
-        <div className="muted">{frames} frames · H.264{s.project.audio.length ? " + AAC" : ""} · MP4</div>
+        <div className="muted">{frames} frames · {ed.exportOpts.codec === "h265" ? "H.265" : "H.264"}{s.project.audio.length ? " + AAC" : ""} · MP4</div>
       </div>
       <button className="btn primary block" disabled={busy || span <= 0} onClick={() => void ed.actions.exportVideo()}>
         {busy ? `Exporting… ${pct}%${exportEta(job) ? ` · ${exportEta(job)}` : ""}` : win ? (win.from === win.to ? `Export scene ${win.from + 1}` : `Export scenes ${win.from + 1}–${win.to + 1}`) : "Export video"}

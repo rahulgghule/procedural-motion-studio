@@ -1,10 +1,11 @@
-import { Settings, Copy, FilePlus, FolderOpen, FolderOutput, Info, Keyboard, Maximize, Maximize2, Mic, Moon, Music, Redo2, Save, Share, Sun, Trash2, Undo2, Video } from "lucide-react";
+import { ListChecks, MessageSquareWarning, Settings, Copy, FilePlus, FolderOpen, FolderOutput, Info, Keyboard, Maximize, Maximize2, Mic, Moon, Music, Redo2, Save, Share, Sun, Trash2, Undo2, Video } from "lucide-react";
 import { APP_VERSION } from "@pms/shared";
 import { useEditor } from "../editor/EditorContext";
 import { useProject } from "../project/ProjectContext";
 import type { LayoutApi } from "../dock/useLayout";
 import { useDialog } from "../ui/Dialog";
 import { BrandLogo } from "../ui/Icon";
+import { openFeedback } from "../ui/Feedback";
 import { useAi } from "../ai/AiContext";
 import { MenuList, type MenuEntry } from "../ui/MenuList";
 import { Popover } from "../ui/Popover";
@@ -56,6 +57,8 @@ export function MenuBar({ layout }: { layout: LayoutApi }) {
     ] },
     { label: "Help", items: [
       { label: "Keyboard shortcuts", icon: Keyboard, onClick: ed.actions.showShortcuts },
+      { label: "Report a problem / idea…", icon: MessageSquareWarning, onClick: openFeedback },
+      { label: "My feedback", icon: ListChecks, onClick: () => ai.openSettings("feedback") },
       { label: "About Extral Studio", icon: Info, onClick: () => dialog.info({ title: "About Extral Studio", body: <div className="about-body"><BrandLogo className="about-logo" /><p>Extral Studio v{APP_VERSION}<br />Procedural motion-graphics studio. Read PROJECT.md for the roadmap.</p></div> }) },
     ] },
   ];

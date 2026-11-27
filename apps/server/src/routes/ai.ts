@@ -3,8 +3,11 @@ import { AiModelInputSchema, AiRunSchema, AiSettingsSchema, PROVIDERS, PROVIDER_
 import { listProviderModels, ollamaModels, ollamaPull } from "../ai/providers";
 import { benchmarkModel, runTask, testModel } from "../ai/router";
 import { getJob, startCreateAsset } from "../ai/agents";
+import { cancelJob, readJobLog } from "../ai/jobs";
 import { editScenePart } from "../ai/sceneEdit";
-import { SceneDocSchema } from "@pms/shared";
+import { startAgent } from "../ai/chatAgent";
+import { dryRun, startBuild, startPlanShots } from "../ai/pipeline";
+import { BUILTIN_THEMES, PlanSchema, ProjectStateSchema, SceneDocSchema, ThemeSchema } from "@pms/shared";
 import {
   copyModelKey, createModel, deleteModel, getModel, getModelKey, getSettings, listModels, saveSettings, setModelKey, updateModel, usageRows, usageSummary,
 } from "../ai/store";
@@ -108,6 +111,54 @@ export async function aiRoutes(app: FastifyInstance) {
       overrides: { master: str(b.overrides?.master), creative: str(b.overrides?.creative) },
     });
   });
+  /** v0.6 chat agent: tools for scenes and assets; returns a job (poll /api/ai/jobs/:id); result.state is applied by the app. */
+  app.post<{ Body: { state?: unknown; history?: unknown; message?: unknown; focus?: unknown; projectId?: unknown; themeTags?: unknown } }>("/api/ai/agent", async (req, reply) => {
+    const b = req.body ?? {};
+    const message = typeof b.message === "string" ? b.message.trim() : "";
+    if (message.length < 1 || message.length > 4000) return reply.code(400).send({ error: "Write a message (up to 4000 characters)" });
+    const st = ProjectStateSchema.safeParse(b.state);
+    if (!st.success) return reply.code(400).send({ error: "Invalid project" });
+    const history = Array.isArray(b.history) ? b.history.filter((m): m is { role: "user" | "assistant"; content: string } =>
+      !!m && typeof m === "object" && ((m as { role?: unknown }).role === "user" || (m as { role?: unknown }).role === "assistant") && typeof (m as { content?: unknown }).content === "string").slice(-20)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) })) : [];
+    const f = (b.focus ?? {}) as Record<string, unknown>;
+    const focus = { kind: (["scene", "object", "camera", "layer"].includes(String(f.kind)) ? f.kind : "none") as "none", sceneId: typeof f.sceneId === "string" ? f.sceneId : undefined,
+      objectId: typeof f.objectId === "string" ? f.objectId : undefined, layer: typeof f.layer === "string" ? f.layer : undefined, label: typeof f.label === "string" ? f.label.slice(0, 80) : undefined };
+    const themeTags = Array.isArray(b.themeTags) ? b.themeTags.filter((x): x is string => typeof x === "string").slice(0, 20) : undefined;
+    return startAgent({ projectId: typeof b.projectId === "string" ? b.projectId : undefined, state: st.data as never, history, message, focus, themeTags });
+  });
+  // ---- v0.6 pipeline: script → shots → dry run → build ----
+  const planAndTheme = (b: { plan?: unknown; theme?: unknown }) => {
+    const plan = PlanSchema.safeParse(b.plan ?? {});
+    if (!plan.success) throw new Error(`Invalid plan: ${plan.error.issues[0]?.message}`);
+    const theme = b.theme ? ThemeSchema.safeParse(b.theme) : null;
+    if (theme && !theme.success) throw new Error(`Invalid theme: ${theme.error.issues[0]?.message}`);
+    return { plan: plan.data, theme: theme?.data ?? BUILTIN_THEMES.find((t) => t.id === plan.data.themeId) ?? BUILTIN_THEMES[0]! };
+  };
+  app.post<{ Body: { plan?: unknown; theme?: unknown; projectId?: unknown } }>("/api/ai/plan-shots", async (req, reply) => {
+    try {
+      const { plan, theme } = planAndTheme(req.body ?? {});
+      if (plan.script.trim().length < 20) return reply.code(400).send({ error: "Write or paste the script first (at least a few sentences)" });
+      return startPlanShots({ projectId: typeof req.body?.projectId === "string" ? req.body.projectId : undefined, plan, theme });
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+  app.post<{ Body: { plan?: unknown; theme?: unknown } }>("/api/ai/dry-run", async (req, reply) => {
+    try { const { plan, theme } = planAndTheme(req.body ?? {}); return await dryRun(plan, theme); } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+  app.post<{ Body: { plan?: unknown; theme?: unknown; state?: unknown; replace?: unknown; projectId?: unknown } }>("/api/ai/build", async (req, reply) => {
+    try {
+      const { plan, theme } = planAndTheme(req.body ?? {});
+      if (!plan.shots.length) return reply.code(400).send({ error: "Plan the shots first" });
+      const st = ProjectStateSchema.safeParse(req.body?.state);
+      if (!st.success) return reply.code(400).send({ error: "Invalid project" });
+      return startBuild({ projectId: typeof req.body?.projectId === "string" ? req.body.projectId : undefined, state: st.data as never, plan, theme, replace: req.body?.replace === true });
+    } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+
+  /** Stop an AI job (and the jobs it started). Changes already made by the chat agent are kept. */
+  app.post<{ Params: { id: string } }>("/api/ai/jobs/:id/cancel", async (req, reply) => (cancelJob(req.params.id) ? { ok: true } : reply.code(404).send({ error: "Job not found" })));
+  /** Full log of an AI job (prompts sent, raw replies, tools, results). */
+  app.get<{ Params: { id: string } }>("/api/ai/jobs/:id/log", async (req) => ({ log: await readJobLog(req.params.id) }));
   app.get<{ Params: { id: string } }>("/api/ai/jobs/:id", async (req, reply) => getJob(req.params.id) ?? reply.code(404).send({ error: "Job not found (the server may have restarted)" }));
 
   /** v0.5: edit ONE part of a scene by prompt. Returns the new part for the app to apply (undoable), or a stop. */

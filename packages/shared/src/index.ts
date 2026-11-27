@@ -2,9 +2,10 @@ import { z } from "zod";
 
 export * from "./scene";
 export * from "./ai";
+export * from "./feedback";
 
 /** Single source of the app version. Keep in sync with PROJECT.md "Current status". */
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 
 export const ASPECTS = ["16:9", "9:16", "1:1"] as const;
 export type Aspect = (typeof ASPECTS)[number];
@@ -45,6 +46,13 @@ export const ExportRequestSchema = z
     seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
     encoder: z.enum(ENCODERS),
     quality: z.enum(QUALITY_PRESETS),
+    /** v0.6 codec and rate control: quality preset (default), a fixed CRF/CQ value, or a target bitrate. */
+    codec: z.enum(["h264", "h265"]).default("h264"),
+    rateControl: z.enum(["preset", "crf", "bitrate"]).default("preset"),
+    crf: z.number().int().min(0).max(51).optional(),
+    bitrateMbps: z.number().min(0.5).max(200).optional(),
+    audioBitrate: z.number().int().refine((v) => [96, 128, 192, 256, 320].includes(v), "96, 128, 192, 256 or 320").default(192),
+    audioRate: z.number().int().refine((v) => v === 44100 || v === 48000, "44100 or 48000").default(48000),
     /** Project exports only: scenes from..to (0-based, inclusive). Omitted = the whole video. */
     scenes: z.object({ from: z.number().int().min(0).max(999), to: z.number().int().min(0).max(999) }).optional(),
   })
@@ -54,11 +62,13 @@ export const ExportRequestSchema = z
   .refine((r) => !r.scenes || !!r.projectId, { message: "A scene range needs a projectId" });
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
-export type ExportJobStatus = "queued" | "rendering" | "encoding" | "done" | "error";
+export type ExportJobStatus = "queued" | "rendering" | "encoding" | "done" | "error" | "cancelled";
 
 export interface ExportJob {
   id: string;
   request: ExportRequest;
+  /** v0.6 render queue: project name + range, for the Render tab. */
+  label?: string;
   status: ExportJobStatus;
   frame: number;
   totalFrames: number;

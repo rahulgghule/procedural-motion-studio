@@ -133,7 +133,7 @@ export async function testModel(id: string) {
   const m = await getModel(id);
   if (!m) throw new Error("Model not found");
   try {
-    const { r, ms } = await direct(m, "test", { messages: [{ role: "user", content: "Reply with exactly: OK" }], maxTokens: m.provider === "claude-cli" ? undefined : 20, timeoutMs: 30_000 });
+    const { r, ms } = await direct(m, "test", { messages: [{ role: "user", content: "Reply with exactly: OK" }], maxTokens: m.provider === "claude-cli" ? undefined : 20, timeoutMs: m.provider === "ollama" || m.provider === "lmstudio" ? 120_000 : 30_000 });
     const status = { state: "ok" as const, message: `Answered "${r.text.trim().slice(0, 40)}" in ${(ms / 1000).toFixed(1)} s · ${r.input}+${r.output} tokens`, testedAt: new Date().toISOString() };
     await setModelStatus(id, status);
     return status;

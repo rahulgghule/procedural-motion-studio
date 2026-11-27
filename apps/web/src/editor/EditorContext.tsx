@@ -30,7 +30,11 @@ export type Selection =
 export type GizmoMode = "translate" | "rotate" | "scale";
 export type ViewMode = "edit" | "camera";
 export interface ExportRange { mode: "all" | "one" | "range"; from: number; to: number }
-export interface ExportOpts { encoder: "auto" | "nvenc" | "cpu"; quality: "draft" | "standard" | "high"; range: ExportRange }
+export interface ExportOpts {
+  encoder: "auto" | "nvenc" | "cpu"; quality: "draft" | "standard" | "high"; range: ExportRange;
+  /** v0.6 */
+  codec: "h264" | "h265"; rateControl: "preset" | "crf" | "bitrate"; crf: number; bitrateMbps: number; audioBitrate: 96 | 128 | 192 | 256 | 320; audioRate: 44100 | 48000;
+}
 
 export interface EditorActions {
   addScene: (template: string) => void;
@@ -116,7 +120,7 @@ export function EditorProvider({ health, children }: { health?: HealthStatus; ch
   const [activePanel, setActivePanel] = useState<{ id: string; type: PanelType } | null>(null);
   const [assetDraft, setAssetDraft] = useState<{ assetId: string; params: Params } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [exportOpts, setExportOpts] = useState<ExportOpts>({ encoder: "auto", quality: "standard", range: { mode: "all", from: 0, to: 0 } });
+  const [exportOpts, setExportOpts] = useState<ExportOpts>({ encoder: "auto", quality: "standard", range: { mode: "all", from: 0, to: 0 }, codec: "h264", rateControl: "preset", crf: 20, bitrateMbps: 12, audioBitrate: 192, audioRate: 48000 });
   const [previewAsset, setPreviewAsset] = useState("earth");
   const exp = useExport();
 
@@ -298,9 +302,10 @@ export function EditorProvider({ health, children }: { health?: HealthStatus; ch
         if (!(await store.save())) return; // the server renders what is saved on disk
         const st = latest.current.state!;
         const o = st.project.output;
-        const { encoder, quality, range } = latest.current.exportOpts;
+        const { encoder, quality, range, codec, rateControl, crf, bitrateMbps, audioBitrate, audioRate } = latest.current.exportOpts;
         const w = exportWindow(range, st.project.scenes.length);
-        void exp.start({ projectId: st.project.id, resolution: o.resolution, aspect: o.aspect, fps: o.fps, encoder, quality, ...(w ? { scenes: w } : {}) });
+        void exp.start({ projectId: st.project.id, resolution: o.resolution, aspect: o.aspect, fps: o.fps, encoder, quality, codec, rateControl,
+          ...(rateControl === "crf" ? { crf } : {}), ...(rateControl === "bitrate" ? { bitrateMbps } : {}), audioBitrate, audioRate, ...(w ? { scenes: w } : {}) });
       },
       showShortcuts: () => setShortcutsOpen(true),
     };

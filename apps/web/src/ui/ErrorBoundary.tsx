@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { RotateCcw, TriangleAlert } from "lucide-react";
+import { recordError } from "./errorLog";
 
 /**
  * Keeps one broken panel or workspace from blanking the whole app: shows the error and a
@@ -8,7 +9,7 @@ import { RotateCcw, TriangleAlert } from "lucide-react";
 export class ErrorBoundary extends Component<{ label: string; children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  override componentDidCatch(error: Error) { console.error(`[${this.props.label}]`, error); }
+  override componentDidCatch(error: Error) { recordError("crash", `${this.props.label}: ${error.message}`); console.error(`[${this.props.label}]`, error); }
   override render() {
     if (!this.state.error) return this.props.children;
     return (

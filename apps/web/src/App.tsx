@@ -9,6 +9,9 @@ import { LibraryProvider, useLibrary } from "./library/LibraryContext";
 import { ShortcutsPage } from "./layout/ShortcutsPage";
 import { AiProvider, useAi } from "./ai/AiContext";
 import { SettingsPage } from "./workspaces/SettingsPage";
+import { PlanPage } from "./workspaces/PlanPage";
+import { ChatProvider } from "./ai/ChatContext";
+import { RenderPage } from "./workspaces/RenderPage";
 import { AssetReviewPage } from "./workspaces/AssetReviewPage";
 import { Splash } from "./layout/Splash";
 import { StatusBar } from "./layout/StatusBar";
@@ -21,6 +24,7 @@ import { useTheme } from "./ui/theme";
 import { ComingSoon } from "./workspaces/ComingSoon";
 import { exportEta } from "./lib/eta";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { FeedbackHost } from "./ui/Feedback";
 
 export function App() {
   const [health, setHealth] = useState<HealthStatus>();
@@ -69,7 +73,9 @@ export function App() {
             <LibraryProvider>
               <AiProvider>
                 <EditorProvider health={health}>
-                  <Shell health={health} />
+                  <ChatProvider>
+                    <Shell health={health} />
+                  </ChatProvider>
                 </EditorProvider>
               </AiProvider>
             </LibraryProvider>
@@ -133,10 +139,13 @@ function Shell({ health }: { health?: HealthStatus }) {
     <div className="app">
       <TopBar workspace={workspace} onWorkspace={setWorkspace} layout={layout} reviewCount={reviewCount} />
       {workspace === "edit" ? <DockArea api={layout} />
+        : workspace === "plan" ? <ErrorBoundary label="Plan"><PlanPage onOpenEditor={() => setWorkspace("edit")} /></ErrorBoundary>
+        : workspace === "render" ? <ErrorBoundary label="Render"><RenderPage /></ErrorBoundary>
         : workspace === "assets" ? <ErrorBoundary label="Asset Review"><AssetReviewPage /></ErrorBoundary>
         : workspace === "settings" ? <ErrorBoundary label="Settings"><SettingsPage section={settingsSection} onSection={setSettingsSection} /></ErrorBoundary>
         : <ComingSoon name={ws?.label ?? ""} version={ws?.arrives} />}
       {ed.shortcutsOpen && <ShortcutsPage onClose={() => ed.setShortcutsOpen(false)} />}
+      <FeedbackHost workspace={workspace} />
       <StatusBar health={health} jobText={jobText} saveText={saveText} dirty={store.dirty}
         panels={workspace === "edit" ? countPanels(layout.layout) : undefined} />
     </div>

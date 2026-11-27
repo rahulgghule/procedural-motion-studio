@@ -1,5 +1,5 @@
 import type {
-  AiStop, AgentJob, CodeAssetRecord, AiModel, AiModelInput, AiRunRequest, AiRunResult, AiSettings, AiUsageRow, AiUsageSummary, Benchmark, ExportJob, ExportRequest, HealthStatus,
+  FeedbackItem, JobLogEntry, DryRun, Plan, Theme, AiStop, AgentJob, CodeAssetRecord, AiModel, AiModelInput, AiRunRequest, AiRunResult, AiSettings, AiUsageRow, AiUsageSummary, Benchmark, ExportJob, ExportRequest, HealthStatus,
   LibraryAsset, ModelStatus, Params, ProjectState, ProjectSummary, SceneDoc,
 } from "@pms/shared";
 
@@ -14,6 +14,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+/** One saved AI chat message (plan/chat.json). */
+export interface ChatLine { role: "user" | "assistant"; content: string; meta?: string; error?: boolean; actions?: string[]; at?: number; jobId?: string }
+
 export interface UploadedAudio {
   file: string;
   name: string;
@@ -22,10 +25,25 @@ export interface UploadedAudio {
 }
 
 export const api = {
+  feedbackList: () => call<FeedbackItem[]>("/api/feedback"),
+  feedbackAdd: (f: Omit<FeedbackItem, "id" | "createdAt" | "status">) => call<FeedbackItem>("/api/feedback", { method: "POST", body: JSON.stringify(f) }),
+  feedbackStatus: (id: string, status: "open" | "fixed") => call<FeedbackItem>(`/api/feedback/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  feedbackDelete: (id: string) => call<{ ok: true }>(`/api/feedback/${encodeURIComponent(id)}`, { method: "DELETE" }),
   aiCreateAsset: (b: { request: string; baseAssetId?: string; overrides?: { master?: string; creative?: string }; approved?: boolean; projectId?: string }) =>
     call<AgentJob>("/api/ai/create-asset", { method: "POST", body: JSON.stringify(b) }),
   aiEditScene: (b: { instruction: string; scene: SceneDoc; allowedAssets: string[]; overrides?: { master?: string }; approved?: boolean; projectId?: string }) =>
     call<{ ok: true; part: "background" | "camera" | "lighting" | "particles" | "objects"; value: unknown; why: string; notes: string[] } | { ok: false; stop?: AiStop & { role: "master" }; error?: string }>("/api/ai/edit-scene", { method: "POST", body: JSON.stringify(b) }),
+  aiAgent: (b: { state: ProjectState; history: { role: "user" | "assistant"; content: string }[]; message: string; projectId?: string; themeTags?: string[];
+    focus: { kind: string; sceneId?: string; objectId?: string; layer?: string; label?: string } }) => call<AgentJob>("/api/ai/agent", { method: "POST", body: JSON.stringify(b) }),
+  chatHistory: (projectId: string) => call<{ messages: ChatLine[] }>(`/api/projects/${encodeURIComponent(projectId)}/chat`),
+  saveChatHistory: (projectId: string, messages: ChatLine[]) => call<{ ok: true }>(`/api/projects/${encodeURIComponent(projectId)}/chat`, { method: "PUT", body: JSON.stringify({ messages }) }),
+  planGet: (projectId: string) => call<Plan>(`/api/projects/${encodeURIComponent(projectId)}/plan`),
+  planSave: (projectId: string, plan: Plan) => call<{ ok: true }>(`/api/projects/${encodeURIComponent(projectId)}/plan`, { method: "PUT", body: JSON.stringify(plan) }),
+  aiPlanShots: (b: { plan: Plan; theme: Theme; projectId?: string }) => call<AgentJob>("/api/ai/plan-shots", { method: "POST", body: JSON.stringify(b) }),
+  aiDryRun: (b: { plan: Plan; theme: Theme }) => call<DryRun>("/api/ai/dry-run", { method: "POST", body: JSON.stringify(b) }),
+  aiBuild: (b: { plan: Plan; theme: Theme; state: ProjectState; replace: boolean; projectId?: string }) => call<AgentJob>("/api/ai/build", { method: "POST", body: JSON.stringify(b) }),
+  aiCancelJob: (id: string) => call<{ ok: true }>(`/api/ai/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST", body: "{}" }),
+  aiJobLog: (id: string) => call<{ log: JobLogEntry[] }>(`/api/ai/jobs/${encodeURIComponent(id)}/log`),
   aiJob: (id: string) => call<AgentJob>(`/api/ai/jobs/${encodeURIComponent(id)}`),
   libraryCode: (id: string) => call<CodeAssetRecord & { name: string }>(`/api/library/${encodeURIComponent(id)}/code`),
   libraryPhash: (id: string, phash: string) => call<{ ok: true }>(`/api/library/${encodeURIComponent(id)}/phash`, { method: "PUT", body: JSON.stringify({ phash }) }),
@@ -51,6 +69,8 @@ export const api = {
   health: () => call<HealthStatus>("/api/health"),
   startExport: (req: ExportRequest) => call<ExportJob>("/api/export", { method: "POST", body: JSON.stringify(req) }),
   exportJob: (id: string) => call<ExportJob>(`/api/export/${id}`),
+  renderJobs: (limit = 50) => call<ExportJob[]>(`/api/render/jobs?limit=${limit}`),
+  cancelExport: (id: string) => call<{ ok: true }>(`/api/export/${encodeURIComponent(id)}/cancel`, { method: "POST", body: "{}" }),
   openFolder: (path: string) => call<{ ok: true }>("/api/open-folder", { method: "POST", body: JSON.stringify({ path }) }),
 
   listProjects: () => call<ProjectSummary[]>("/api/projects"),

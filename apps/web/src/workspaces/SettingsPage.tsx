@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  Activity, ArrowDown, ArrowUp, Bot, Boxes, CheckCircle2, Shuffle, Cloud, Cpu, Database, Download, Film, Gauge, GitBranch, Globe, HardDrive, KeyRound, Layers, MonitorCog,
+  Activity, ArrowDown, ArrowUp, Bot, Boxes, CheckCircle2, Copy, MessageSquareWarning, RotateCcw, Shuffle, Cloud, Cpu, Database, Download, Film, Gauge, GitBranch, Globe, HardDrive, KeyRound, Layers, MonitorCog,
   Pencil, PiggyBank, Plus, RefreshCw, ScrollText, Search, Sparkles, Trash2, TriangleAlert, Users, Wallet, X, Zap, type LucideIcon,
 } from "lucide-react";
 import {
-  AI_TASKS, MODEL_PRESETS, PROVIDERS, PROVIDER_INFO, type AiModel, type AiModelInput, type AiSettings, type AiUsageRow, type ProviderType, type UsageTotals,
+  FEEDBACK_LABEL, feedbackToText, type FeedbackItem, AI_TASKS, MODEL_PRESETS, PROVIDERS, PROVIDER_INFO, type AiModel, type AiModelInput, type AiSettings, type AiUsageRow, type ProviderType, type UsageTotals,
 } from "@pms/shared";
 import { api } from "../api/client";
 import { useAi } from "../ai/AiContext";
 import { useDialog } from "../ui/Dialog";
 import { useToast } from "../ui/Toast";
+import { openFeedback } from "../ui/Feedback";
 
 /**
  * Settings workspace (SPEC §9.4). v0.4 builds Models, Task routing, Budgets & alerts and Usage;
@@ -22,6 +23,9 @@ const GROUPS: { title: string; sections: Section[] }[] = [
     { id: "routing", label: "Task routing", icon: GitBranch, desc: "Which model handles each kind of task." },
     { id: "budgets", label: "Budgets & alerts", icon: Wallet, desc: "Spending limits and warnings for paid models." },
     { id: "usage", label: "Usage", icon: Activity, desc: "Every AI call: tokens, cost, time and result." },
+  ] },
+  { title: "General", sections: [
+    { id: "feedback", label: "My feedback", icon: MessageSquareWarning, desc: "Your reports: errors, things not working and feature ideas. Copy them all at once to share." },
   ] },
   { title: "Coming later", sections: [
     { id: "agents", label: "Agents", icon: Bot, arrives: "v0.5", desc: "How the AI agents behave.", items: ["Retry and auto-fix limits", "Approval gates", "Dry-run mode"] },
@@ -71,6 +75,7 @@ export function SettingsPage({ section, onSection }: { section: string; onSectio
             : cur.id === "models" ? <ModelsSection />
             : cur.id === "routing" ? <RoutingSection />
             : cur.id === "budgets" ? <BudgetsSection />
+            : cur.id === "feedback" ? <FeedbackSection />
             : <UsageSection />}
         </div>
       </main>
@@ -642,6 +647,74 @@ function UsageSection() {
           </div>
         )}
       </Card>
+    </>
+  );
+}
+
+/** Settings → My feedback: every report from Help → Report a problem / idea, with Copy all. */
+function FeedbackSection() {
+  const toast = useToast();
+  const dialog = useDialog();
+  const [items, setItems] = useState<FeedbackItem[] | null>(null);
+  const [filter, setFilter] = useState<"open" | "all">("open");
+  const load = () => api.feedbackList().then(setItems).catch((e: Error) => toast.show(e.message, "error"));
+  useEffect(() => {
+    void load();
+    const t = window.setInterval(() => void load(), 4000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const shown = (items ?? []).filter((f) => filter === "all" || f.status === "open");
+  const copy = (list: FeedbackItem[]) => {
+    if (!list.length) return;
+    void navigator.clipboard?.writeText(`Extral Studio feedback (${list.length})
+
+${feedbackToText(list)}`)
+      .then(() => toast.show(`Copied ${list.length} report${list.length === 1 ? "" : "s"}`, "success")).catch(() => toast.show("Copy failed", "error"));
+  };
+  const setStatus = async (f: FeedbackItem, status: "open" | "fixed") => { await api.feedbackStatus(f.id, status).catch(() => undefined); void load(); };
+  const remove = async (f: FeedbackItem) => {
+    if (!(await dialog.confirm({ title: "Delete this report?", message: `"${f.title}" will be removed.`, confirmText: "Delete", danger: true }))) return;
+    await api.feedbackDelete(f.id).catch(() => undefined); void load();
+  };
+  return (
+    <>
+      <div className="st-toolbar">
+        <div className="segmented">
+          <button className={filter === "open" ? "on" : ""} onClick={() => setFilter("open")}>Open {items ? `(${items.filter((f) => f.status === "open").length})` : ""}</button>
+          <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>All {items ? `(${items.length})` : ""}</button>
+        </div>
+        <span className="grow" />
+        <button className="btn" onClick={openFeedback}><Plus size={13} /> New report</button>
+        <button className="btn primary" disabled={!shown.length} onClick={() => copy(shown)}><Copy size={13} /> Copy all ({shown.length})</button>
+      </div>
+      {items && !shown.length && <Card><div className="st-empty">{filter === "open" ? "No open reports." : "No reports yet."} Use Help → Report a problem / idea, or New report.</div></Card>}
+      <div className="fb-list">
+        {shown.map((f) => (
+          <div key={f.id} className={`fb-item ${f.status}`}>
+            <div className="fb-item-head">
+              <span className={`st-pill fb-${f.type}`}>{FEEDBACK_LABEL[f.type]}</span>
+              <b>{f.title}</b>
+              {f.status === "fixed" && <span className="st-pill accent">Fixed</span>}
+              <span className="grow" />
+              <span className="muted small">{new Date(f.createdAt).toLocaleString()}</span>
+            </div>
+            {f.description.trim() && <div className="fb-desc selectable">{f.description}</div>}
+            <div className="fb-meta muted small">{Object.entries(f.context).map(([k, v]) => `${k}: ${v}`).join(" · ")}</div>
+            {f.errors.length > 0 && (
+              <details className="fb-err"><summary>{f.errors.length} error{f.errors.length === 1 ? "" : "s"} attached</summary>
+                <ul>{f.errors.map((e, i) => <li key={i} className="selectable"><span className="muted">{new Date(e.t).toLocaleTimeString()} · {e.source}:</span> {e.message}</li>)}</ul>
+              </details>
+            )}
+            <div className="fb-actions">
+              <button className="btn small-btn" onClick={() => copy([f])}><Copy size={12} /> Copy</button>
+              {f.status === "open" ? <button className="btn small-btn" onClick={() => void setStatus(f, "fixed")}><CheckCircle2 size={12} /> Mark fixed</button>
+                : <button className="btn small-btn" onClick={() => void setStatus(f, "open")}><RotateCcw size={12} /> Reopen</button>}
+              <button className="icon-btn" title="Delete" onClick={() => void remove(f)}><Trash2 size={13} /></button>
+            </div>
+          </div>
+        ))}
+      </div>
     </>
   );
 }
